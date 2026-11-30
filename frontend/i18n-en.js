@@ -2257,3 +2257,23 @@ Object.assign(EN_T, {
 Object.assign(EN_T, {
   'Connexion refusée : Google n’a pas redemandé le mot de passe. Réessayez.': 'Sign-in refused: Google did not ask for the password again. Please try again.',
 });
+
+Object.assign(EN_T, {
+  'Contrôles Odoo': 'Odoo checks',
+  'Toutes les anomalies': 'All anomalies',
+  'Relancer le contrôle': 'Run the check again',
+  'Contrôle terminé': 'Check finished',
+  'anomalie(s) ouverte(s)': 'open anomaly(ies)',
+  'nouvelle(s)': 'new',
+  'corrigée(s)': 'fixed',
+  'Aucune anomalie ouverte.': 'No open anomaly.',
+  'Vu depuis le': 'Seen since',
+  'Pièce': 'Document',
+  'Tiers': 'Partner',
+  'Anomalie': 'Anomaly',
+  'Contrôle de la saisie dans Odoo (lecture seule) : chaque nuit, les lignes analytiques des': 'Odoo entry check (read-only): every night, the analytic lines of the last',
+  'derniers jours sont comparées : le compte comptable, l’axe BU et le véhicule doivent désigner la même BU. Une anomalie corrigée dans Odoo disparaît seule. Récapitulatif hebdomadaire par e-mail à :': 'days are compared: the account, the BU axis and the vehicle must point to the same BU. An anomaly fixed in Odoo disappears by itself. Weekly summary e-mailed to:',
+  'Le compte comptable et l\'axe BU ne désignent pas la même BU': 'The account and the BU axis do not point to the same BU',
+  'Le véhicule est d\'une autre BU que la ligne (compte ou axe BU)': 'The vehicle belongs to another BU than the line (account or BU axis)',
+  'Aucune BU analytique sur la ligne': 'No analytic BU on the line',
+});

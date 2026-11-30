@@ -1,0 +1,32 @@
+// Administrer › Contrôles Odoo (Super User) : anomalies de saisie relevées chaque nuit dans Odoo (compte comptable, axe BU et véhicule qui ne désignent pas la même BU).
+// Données : /api/admin/controls ; « Relancer le contrôle » = /api/admin/controls/run. Un récapitulatif part chaque semaine par e-mail.
+const ct = {rows: null, rules: {}, days: 120, recipients: [], rule: '', msg: null, ok: false, loading: false};
+function controlsBlocks() { return [{static: '<section class="block" data-bid="ct"><div id="ct-view"><p class="na loading">Chargement…</p></div></section>'}]; }
+
+async function ctLoad() {
+  ct.loading = true; ctDraw();
+  try { const j = await rsCall('/api/admin/controls'); ct.rows = j.findings; ct.rules = j.rules; ct.days = j.days; ct.recipients = j.recipients; }
+  catch (e) { ct.msg = e.message; ct.ok = false; ct.rows = ct.rows || []; }
+  ct.loading = false; ctDraw();
+}
+async function ctRun() {
+  ct.loading = true; ct.msg = null; ctDraw();
+  try { const r = await rsCall('/api/admin/controls/run', {method: 'POST', body: '{}'}); ct.msg = `${tx('Contrôle terminé')} : ${r.open} ${tx('anomalie(s) ouverte(s)')}, ${r.new} ${tx('nouvelle(s)')}, ${r.resolved} ${tx('corrigée(s)')}.`; ct.ok = true; await ctLoad(); return; }
+  catch (e) { ct.msg = e.message; ct.ok = false; }
+  ct.loading = false; ctDraw();
+}
+function ctDraw() {
+  const el = document.getElementById('ct-view'); if (!el) return;
+  if (ct.rows == null) { el.innerHTML = '<p class="na loading">Chargement…</p>'; return; }
+  const rows = ct.rows.filter(r => !ct.rule || r.rule === ct.rule);
+  const bar = `<div class="sdbar"><select class="sdin" id="ct-rule"><option value="">${esc(tx('Toutes les anomalies'))}</option>${Object.entries(ct.rules).map(([k, l]) => `<option value="${esc(k)}"${ct.rule === k ? ' selected' : ''}>${esc(tx(l))}</option>`).join('')}</select>
+    <button type="button" class="primary" data-ct="run"${ct.loading ? ' disabled' : ''}>${esc(tx('Relancer le contrôle'))}</button>${ct.loading ? '<small class="na loading">Chargement…</small>' : ''}</div>`;
+  const msg = ct.msg ? `<p class="${ct.ok ? 'na' : 'neg'}">${esc(ct.msg)}</p>` : '';
+  const cell = r => `<tr><td>${esc(fmtDate(r.date))}</td><td>${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">${esc(r.move)}</a>` : esc(r.move)}</td><td>${esc(r.partner)}</td>
+    <td>${esc(tx(ct.rules[r.rule] || r.rule))}<br><small class="na">${esc(r.detail)}</small></td><td>${eur(r.amount)}</td><td><small class="na">${esc(tx('Vu depuis le'))} ${esc(fmtDate((r.first_seen || '').slice(0, 10)))}</small></td></tr>`;
+  const body = rows.length ? table(['Date', 'Pièce', 'Tiers', 'Anomalie', 'Montant', ''], rows.map(cell)) : `<p class="na">${esc(tx('Aucune anomalie ouverte.'))}</p>`;
+  el.innerHTML = `<p class="na">${esc(tx('Contrôle de la saisie dans Odoo (lecture seule) : chaque nuit, les lignes analytiques des'))} ${ct.days} ${esc(tx('derniers jours sont comparées : le compte comptable, l’axe BU et le véhicule doivent désigner la même BU. Une anomalie corrigée dans Odoo disparaît seule. Récapitulatif hebdomadaire par e-mail à :'))} ${esc(ct.recipients.join(', ') || '—')}.</p>${bar}${msg}${body}`;
+  if (typeof i18nNode === 'function' && LANG === 'en') i18nNode(el);
+}
+document.addEventListener('change', e => { if (e.target.id === 'ct-rule') { ct.rule = e.target.value; ctDraw(); } });
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-ct="run"]'); if (b) ctRun(); });

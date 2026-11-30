@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from . import speech, leaves, scheduler
 from . import adjustments, dkv, expenses, ga, gauth, gcal, maps, planning, resources, settings, staff, stockvar, timesheets, tn11
-from . import access, clients, feedback, history, projection, rides, runreport, tforms, tyres, tgarage, tmodels, users, vdocs, wall
+from . import access, clients, controls, feedback, history, projection, rides, runreport, tforms, tyres, tgarage, tmodels, users, vdocs, wall
 from .auth import COOKIE, VIEWAS, audit_viewas, is_allowed, real_user, require_user, role, set_session_cookie, set_viewas_cookie, verify_google
 from .bu import aggregate
 from .providers.demo import DemoProvider
@@ -179,6 +179,44 @@ def super_user(user: str = Depends(require_user)) -> str:
     if not users.is_super(user):
         raise HTTPException(403, "Réservé au Super User")
     return user
+
+
+@app.get("/api/admin/controls")
+def adm_controls(status: str = "open", _user: str = Depends(super_user)):
+    """Super User : anomalies de saisie relevées dans Odoo (compte comptable / axe BU / véhicule), avec leur lien vers la pièce."""
+    rows = controls.findings("all" if status == "all" else "open")
+    return {"findings": [{**r, "link": controls.move_link(r)} for r in rows], "rules": controls.RULES, "days": settings.CONTROL_DAYS, "recipients": controls.recipients()}
+
+
+@app.post("/api/admin/controls/run")
+def adm_controls_run(_user: str = Depends(super_user)):
+    try:
+        return controls.run(provider())
+    except Exception as e:
+        log.exception("Contrôle de saisie impossible")
+        raise HTTPException(503, f"Contrôle impossible : {e}")
+
+
+@app.post("/api/cron/controls")
+def cron_controls(request: Request):
+    """Appelé chaque jour à minuit par Cloud Scheduler (jeton OIDC) : relève les anomalies de saisie d'Odoo."""
+    _cron_auth(request)
+    try:
+        return controls.run(provider())
+    except Exception as e:
+        log.exception("Contrôle de saisie impossible")
+        raise HTTPException(503, f"Contrôle impossible : {e}")
+
+
+@app.post("/api/cron/controls-report")
+def cron_controls_report(request: Request):
+    """Appelé chaque semaine par Cloud Scheduler : e-mail récapitulatif des anomalies aux Super Users (ou CONTROL_RECIPIENTS)."""
+    _cron_auth(request)
+    try:
+        return controls.send_report()
+    except Exception as e:
+        log.exception("Récapitulatif des contrôles impossible")
+        raise HTTPException(503, f"Récapitulatif impossible : {e}")
 
 
 @app.get("/api/admin/alerts-status")

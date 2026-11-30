@@ -117,3 +117,7 @@ CRON_AUDIENCE = os.getenv("CRON_AUDIENCE", "")                      # audience d
 CRON_SERVICE_ACCOUNT = os.getenv("CRON_SERVICE_ACCOUNT", "")        # compte de service autorisé à déclencher les tâches planifiées (alertes de pointage…)
 LEAVE_CALENDAR_ID = os.getenv("LEAVE_CALENDAR_ID", "")              # agenda Google des absences (« warnings ») ; vide : recherché par son nom parmi les agendas accessibles
 SCHEDULER_LOCATION = os.getenv("SCHEDULER_LOCATION", "europe-west1")      # région des déclencheurs Cloud Scheduler (état affiché au Super User)
+
+# Contrôle de la saisie comptable (backend/app/controls.py) : jours relus à chaque passage et destinataires du récapitulatif hebdomadaire (vide = les Super Users)
+CONTROL_DAYS = int(os.getenv("CONTROL_DAYS", "120"))
+CONTROL_RECIPIENTS = _list("CONTROL_RECIPIENTS")

@@ -1,6 +1,6 @@
 """Contrôle de la saisie comptable dans Odoo : cohérence compte comptable / axe BU / véhicule des lignes analytiques.
 
-Lecture seule dans Odoo. Un passage quotidien (minuit) relève les anomalies des CONTROL_DAYS derniers jours dans la collection `control_findings` (première vue, dernière vue,
+Lecture seule dans Odoo. Un passage quotidien (minuit) relève les anomalies depuis le 1er janvier dans la collection `control_findings` (première vue, dernière vue,
 statut ouvert / corrigé : une anomalie corrigée dans Odoo passe seule à « corrigée »), un récapitulatif hebdomadaire part par e-mail aux Super Users (ou CONTROL_RECIPIENTS)."""
 from __future__ import annotations
 
@@ -131,10 +131,15 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def since(today: date) -> date:
+    """Début de la période relue : CONTROL_DAYS jours s'il est réglé, sinon le 1er janvier de l'année (au moins 30 jours en début d'année)."""
+    return today - timedelta(days=settings.CONTROL_DAYS) if settings.CONTROL_DAYS > 0 else min(date(today.year, 1, 1), today - timedelta(days=30))
+
+
 def run(provider, today: date | None = None) -> dict:
-    """Relit les lignes analytiques des CONTROL_DAYS derniers jours et met à jour les anomalies : nouvelles, toujours ouvertes, corrigées (disparues d'Odoo)."""
+    """Relit les lignes analytiques depuis le 1er janvier (voir `since`) et met à jour les anomalies : nouvelles, toujours ouvertes, corrigées (disparues d'Odoo)."""
     today = today or date.today()
-    d_from = today - timedelta(days=settings.CONTROL_DAYS)
+    d_from = since(today)
     found = {f["id"]: f for f in find_issues(provider.analytic_lines(d_from, today))}
     ts = _now().isoformat()
     new = resolved = reopened = 0
@@ -181,8 +186,8 @@ def report_text(now: datetime | None = None) -> tuple[str, str]:
     for r in open_:
         moves.setdefault(r.get("move") or f"ligne {r['line_id']}", []).append(r)
     subject = f"Logbook — contrôle comptable : {len(open_)} anomalie(s) ouverte(s), {len(new)} nouvelle(s) cette semaine"
-    L = ["Bonjour,", "", "Récapitulatif hebdomadaire du contrôle de saisie Odoo (cohérence compte comptable / axe BU / véhicule, lignes des "
-         f"{settings.CONTROL_DAYS} derniers jours).", "",
+    L = ["Bonjour,", "", "Récapitulatif hebdomadaire du contrôle de saisie Odoo (cohérence compte comptable / axe BU / véhicule, lignes depuis le "
+         f"{since(now.date()).strftime('%d/%m/%Y')}).", "",
          f"• Anomalies ouvertes : {len(open_)} (sur {len(moves)} pièce(s))", f"• Nouvelles depuis 7 jours : {len(new)}", f"• Corrigées depuis 7 jours : {len(done)}", ""]
     by_rule = {k: sum(1 for r in open_ if r["rule"] == k) for k in RULES}
     L += [f"  - {RULES[k]} : {n}" for k, n in by_rule.items() if n]

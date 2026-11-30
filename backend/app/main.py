@@ -185,7 +185,7 @@ def super_user(user: str = Depends(require_user)) -> str:
 def adm_controls(status: str = "open", _user: str = Depends(super_user)):
     """Super User : anomalies de saisie relevées dans Odoo (compte comptable / axe BU / véhicule), avec leur lien vers la pièce."""
     rows = controls.findings("all" if status == "all" else "open")
-    return {"findings": [{**r, "link": controls.move_link(r)} for r in rows], "rules": controls.RULES, "days": settings.CONTROL_DAYS, "recipients": controls.recipients()}
+    return {"findings": [{**r, "link": controls.move_link(r)} for r in rows], "rules": controls.RULES, "since": controls.since(date.today()).isoformat(), "recipients": controls.recipients()}
 
 
 @app.post("/api/admin/controls/run")

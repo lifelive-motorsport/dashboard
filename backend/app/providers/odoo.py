@@ -1039,17 +1039,20 @@ class OdooProvider:
         return None
 
     def analytic_lines(self, d_from: date, d_to: date) -> list[dict]:
-        """Lignes analytiques des comptes 602 / 603 / 604 / 700 de la période, avec leur compte de l'axe BU et leur véhicule (axe CARS), la pièce et le tiers ;
-        sert au contrôle de cohérence de la saisie (`controls.py`). Lecture seule."""
+        """Lignes analytiques des comptes 602 / 603 / 604 / 700 de la période, avec leurs comptes sur chaque axe (BU, véhicules, autres), la pièce et le tiers ;
+        sert au contrôle de cohérence de la saisie (`controls.py`, qui regroupe les lignes d'une même ligne de pièce). Lecture seule."""
         vplans, all_plans = self._event_plans(settings.VEHICLE_PLAN, True, "Véhicules", "VEHICLE_PLAN")
-        veh_cols = sorted({self._plan_column(p, all_plans) for p in vplans})
+        veh_cols = {self._plan_column(p, all_plans) for p in vplans}
         bu_plan = next((p for p in all_plans if not p.get("parent_id") and self._plain(p["name"]).strip() == self._plain(settings.BU_PLAN).strip()), None)
         if not bu_plan:
             raise LookupError(f"Axe analytique « {settings.BU_PLAN} » introuvable (variable BU_PLAN).")
         bu_col = self._plan_column(bu_plan, all_plans)
+        root_of = {self._plan_column(p, all_plans): self._root_name(p, all_plans) for p in all_plans}
+        cols = sorted(root_of)
+        exact = {"xc", "modern rally", "historic rally", "historic racing", "others"}
         prefixes = ("602", "603", "604", "700")
         domain = [("date", ">=", d_from.isoformat()), ("date", "<=", d_to.isoformat())] + ["|"] * (len(prefixes) - 1) + [("general_account_id.code", "=like", f"{p}%") for p in prefixes]
-        fields = ["date", "amount", "general_account_id", "move_line_id", bu_col, *veh_cols]
+        fields = ["date", "amount", "general_account_id", "move_line_id", *cols]
         rows, offset = [], 0
         while True:
             chunk = self._call("account.analytic.line", "search_read", domain=domain, fields=fields, limit=2000, offset=offset, order="id")
@@ -1072,11 +1075,21 @@ class OdooProvider:
             code, name = self._code_name((r.get("general_account_id") or [0, ""])[1])
             ml = mline.get((r.get("move_line_id") or [0])[0], {})
             mv = moves.get((ml.get("move_id") or [0])[0], {})
-            veh = next((r[c][1] for c in veh_cols if r.get(c)), None)
-            out.append({"id": r["id"], "date": str(r["date"]), "amount": r["amount"], "code": code or "", "account_name": name, "bu_axis": r[bu_col][1] if r.get(bu_col) else None,
-                        "vehicle": veh, "move_id": mv.get("id"), "move": mv.get("name") or "", "move_type": mv.get("move_type") or "",
-                        "partner": (mv.get("partner_id") or ml.get("partner_id") or [0, ""])[1]})
+            bu = [r[bu_col][1]] if r.get(bu_col) else []
+            if not bu:       # compte « XC », « Modern Rally »… saisi sur un autre axe que l'axe BU
+                bu = [r[c][1] for c in cols if r.get(c) and c not in veh_cols and self._plain(r[c][1]).strip() in exact]
+            out.append({"id": r["id"], "ml": ml.get("id"), "date": str(r["date"]), "amount": r["amount"], "code": code or "", "account_name": name, "bu_axes": bu,
+                        "vehicles": [r[c][1] for c in sorted(veh_cols) if r.get(c)], "move_id": mv.get("id"), "move": mv.get("name") or "", "move_type": mv.get("move_type") or "",
+                        "partner": (mv.get("partner_id") or ml.get("partner_id") or [0, ""])[1],
+                        "cols": "; ".join(f"{root_of[c]} = {r[c][1]}" for c in cols if r.get(c))})
         return out
+
+    @staticmethod
+    def _root_name(plan: dict, plans: list[dict]) -> str:
+        by_id = {p["id"]: p for p in plans}
+        while plan.get("parent_id") and plan["parent_id"][0] in by_id:
+            plan = by_id[plan["parent_id"][0]]
+        return plan["name"]
 
     def events(self, d_from: date, d_to: date) -> dict:
         r = self._by_axis(d_from, d_to)

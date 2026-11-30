@@ -64,3 +64,20 @@ def test_weekly_report_mail(monkeypatch):
     r = controls.send_report(datetime(2026, 12, 1, tzinfo=timezone.utc))
     assert r["sent"] == ["md@lifelive-motorsport.com"]
     assert "FACTU/2026/11/0096" in mailer.OUTBOX[0]["body"] and "1 anomalie" in mailer.OUTBOX[0]["subject"]
+
+
+def test_bu_on_a_sibling_analytic_line_is_not_missing():
+    # Odoo répartit parfois une ligne de pièce sur plusieurs lignes analytiques : le compte BU peut être sur l'une, le reste sur l'autre
+    lines = [L(id=1, ml=77, code="700013", account_name="CA XC Goldspeed EAX", bu_axis=None, move_id=9, move="INV/2026/01107", amount=-145.0),
+             L(id=2, ml=77, code="700013", account_name="CA XC Goldspeed EAX", bu_axis="XC", move_id=9, move="INV/2026/01107", amount=-145.0)]
+    assert controls.find_issues(lines) == []
+    only_one = [dict(lines[0])]
+    assert [i["rule"] for i in controls.find_issues(only_one)] == ["missing_bu"]
+
+
+def test_split_bu_with_vehicle_and_account_in_the_split():
+    ok = L(code="602050", account_name="FRAIS CARS Others", bu_axes=["Modern Rally", "Historic Rally", "Historic Racing"], vehicles=["[Historic Rally] Escort"])
+    assert controls.check_line(ok) == []
+    bad = L(code="602030", account_name="FRAIS Historic Rally", bu_axes=["Historic Rally"], vehicles=["[Modern Rally] Porsche"])
+    assert [i["rule"] for i in controls.check_line(bad)] == ["vehicle_bu"]
+    assert controls.check_line(L(code="602030", account_name="FRAIS Historic Rally", bu_axes=["Historic Rally", "Modern Rally"])) == []

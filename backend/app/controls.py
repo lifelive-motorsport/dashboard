@@ -46,35 +46,72 @@ def vehicle_bu(name: str | None) -> str | None:
     return b if b in REAL_BU else None
 
 
+def _names(l: dict, many: str, one: str) -> list[str]:
+    return list(l.get(many) or ([l[one]] if l.get(one) else []))
+
+
 def check_line(l: dict) -> list[dict]:
-    """Anomalies d'une ligne analytique normalisée {code, account_name, bu_axis, vehicle…} : [{rule, detail}]."""
+    """Anomalies d'une ligne de pièce normalisée {code, account_name, bu_axes: [noms], vehicles: [noms], cols…} : [{rule, detail}].
+    `bu_axes` / `vehicles` regroupent TOUTES les lignes analytiques de la ligne de pièce (Odoo en crée plusieurs quand la répartition l'exige)."""
     c = bumod.classify(l.get("code") or "", l.get("account_name") or "")
     if not c:
         return []                                             # hors marge brute (602 / 603 / 604 / 700) ou ancien compte « old »
     acct = c.bu if c.bu in REAL_BU else None                  # « CARS Others » : charges communes, réparties sur plusieurs BU
-    axis = axis_bu(l.get("bu_axis")) if l.get("bu_axis") else None
-    if axis == "OLD":
+    names = _names(l, "bu_axes", "bu_axis")
+    axes = {axis_bu(n) for n in names} - {None}
+    if "OLD" in axes:
         return []
+    axis_real = axes & REAL_BU
+    lab = lambda ks: " / ".join(bumod.BU_LABELS[k] for k in sorted(ks))
     out = []
-    if not l.get("bu_axis"):
-        out.append({"rule": "missing_bu", "detail": f"Compte {l['code']} {l.get('account_name', '')} sans compte sur l'axe BU"})
-    elif axis in REAL_BU and acct and axis != acct:
-        out.append({"rule": "account_bu", "detail": f"Compte {l['code']} = {bumod.BU_LABELS[acct]} mais axe BU = {bumod.BU_LABELS[axis]}"})
-    veh = vehicle_bu(l.get("vehicle"))
-    if veh:
-        bad = [(src, k) for src, k in (("l'axe BU", axis), ("le compte comptable", acct)) if k in REAL_BU and k != veh]
+    if not names:
+        cols = l.get("cols") or ""
+        out.append({"rule": "missing_bu", "detail": f"Compte {l['code']} {l.get('account_name', '')} sans compte sur l'axe BU" + (f" (axes renseignés : {cols})" if cols else " (aucun axe analytique renseigné)")})
+    elif acct and axis_real and acct not in axis_real:
+        out.append({"rule": "account_bu", "detail": f"Compte {l['code']} = {bumod.BU_LABELS[acct]} mais axe BU = {lab(axis_real)}"})
+    for v in _names(l, "vehicles", "vehicle"):
+        veh = vehicle_bu(v)
+        if not veh:
+            continue
+        bad = []
+        if axis_real and veh not in axis_real:
+            bad.append(f"l'axe BU = {lab(axis_real)}")
+        if acct and acct != veh:
+            bad.append(f"le compte comptable = {bumod.BU_LABELS[acct]}")
         if bad:
-            out.append({"rule": "vehicle_bu", "detail": f"Véhicule « {l['vehicle']} » ({bumod.BU_LABELS[veh]}) mais " + " et ".join(f"{s} = {bumod.BU_LABELS[k]}" for s, k in bad)})
+            out.append({"rule": "vehicle_bu", "detail": f"Véhicule « {v} » ({bumod.BU_LABELS[veh]}) mais " + " et ".join(bad)})
+            break
     return out
+
+
+def group_lines(lines: list[dict]) -> list[dict]:
+    """Regroupe les lignes analytiques d'une même ligne de pièce (`ml`) : montant cumulé, BU et véhicules de toutes les lignes."""
+    out: dict = {}
+    for l in lines:
+        k = l.get("ml") or f"a{l['id']}"
+        g = out.get(k)
+        if g is None:
+            g = out[k] = {**l, "id": k, "bu_axes": [], "vehicles": [], "amount": 0.0, "cols": ""}
+        g["amount"] += float(l.get("amount") or 0.0)
+        for n in _names(l, "bu_axes", "bu_axis"):
+            if n not in g["bu_axes"]:
+                g["bu_axes"].append(n)
+        for n in _names(l, "vehicles", "vehicle"):
+            if n not in g["vehicles"]:
+                g["vehicles"].append(n)
+        for c in (l.get("cols") or "").split("; "):
+            if c and c not in g["cols"]:
+                g["cols"] = f"{g['cols']}; {c}" if g["cols"] else c
+    return list(out.values())
 
 
 def find_issues(lines: list[dict]) -> list[dict]:
     out = []
-    for l in lines:
+    for l in group_lines(lines):
         for i in check_line(l):
             out.append({"id": f"{l['id']}:{i['rule']}", "rule": i["rule"], "detail": i["detail"], "line_id": l["id"], "move_id": l.get("move_id"), "move": l.get("move", ""),
-                        "move_type": l.get("move_type", ""), "partner": l.get("partner", ""), "date": l["date"], "amount": round(float(l.get("amount") or 0.0), 2),
-                        "account": f"{l.get('code', '')} {l.get('account_name', '')}".strip(), "bu_axis": l.get("bu_axis") or "", "vehicle": l.get("vehicle") or ""})
+                        "move_type": l.get("move_type", ""), "partner": l.get("partner", ""), "date": l["date"], "amount": round(abs(l["amount"]), 2),
+                        "account": f"{l.get('code', '')} {l.get('account_name', '')}".strip(), "bu_axis": " / ".join(l["bu_axes"]), "vehicle": " / ".join(l["vehicles"])})
     return out
 
 

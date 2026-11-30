@@ -87,9 +87,9 @@ class DemoProvider:
         """Lignes fictives pour la démonstration du contrôle de saisie : deux anomalies et une ligne correcte."""
         d = d_to.isoformat()
         base = {"date": d, "amount": 39.95, "partner": "CB EVENTS RACING, SARL", "move_type": "in_invoice"}
-        return [{**base, "id": 9001, "code": "602030", "account_name": "FRAIS Historic Rally", "bu_axis": "Historic Rally", "vehicle": "[Modern Rally] Porsche 992 Rally GT3", "move_id": 501, "move": "FACTU/DEMO/0096"},
-                {**base, "id": 9002, "code": "604020", "account_name": "ACHATS Modern Rally", "bu_axis": "Historic Racing", "vehicle": None, "move_id": 502, "move": "FACTU/DEMO/0097", "amount": 120.0},
-                {**base, "id": 9003, "code": "602020", "account_name": "FRAIS Modern Rally", "bu_axis": "Modern Rally", "vehicle": "[Modern Rally] Porsche 992 Rally GT3", "move_id": 503, "move": "FACTU/DEMO/0098"}]
+        return [{**base, "id": 9001, "code": "602030", "account_name": "FRAIS Historic Rally", "bu_axes": ["Historic Rally"], "vehicles": ["[Modern Rally] Porsche 992 Rally GT3"], "move_id": 501, "move": "FACTU/DEMO/0096"},
+                {**base, "id": 9002, "code": "604020", "account_name": "ACHATS Modern Rally", "bu_axes": ["Historic Racing"], "vehicles": [], "move_id": 502, "move": "FACTU/DEMO/0097", "amount": 120.0},
+                {**base, "id": 9003, "code": "602020", "account_name": "FRAIS Modern Rally", "bu_axes": ["Modern Rally"], "vehicles": ["[Modern Rally] Porsche 992 Rally GT3"], "move_id": 503, "move": "FACTU/DEMO/0098"}]
 
     def events(self, d_from: date, d_to: date) -> dict:
         s = _scale(d_from, d_to)

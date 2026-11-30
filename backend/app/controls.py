@@ -223,6 +223,12 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _invoices(provider, d_from: date, today: date, notes: list) -> list[dict]:
+    data = provider.invoice_audit(d_from, today)
+    notes += data.get("notes", [])                      # avertissements (ex. historique par tiers indisponible) : le contrôle continue
+    return find_invoice_issues(data)
+
+
 def since(today: date) -> date:
     """Début de la période relue : CONTROL_DAYS jours s'il est réglé, sinon le 1er janvier de l'année (au moins 30 jours en début d'année)."""
     return today - timedelta(days=settings.CONTROL_DAYS) if settings.CONTROL_DAYS > 0 else min(date(today.year, 1, 1), today - timedelta(days=30))
@@ -234,7 +240,7 @@ def run(provider, today: date | None = None) -> dict:
     d_from = since(today)
     found, errors, failed = {}, [], set()
     for name, rules, fn in (("analytique", ANALYTIC_RULES, lambda: find_issues(provider.analytic_lines(d_from, today))),
-                            ("factures", set(RULES) - ANALYTIC_RULES, lambda: find_invoice_issues(provider.invoice_audit(d_from, today)))):
+                            ("factures", set(RULES) - ANALYTIC_RULES, lambda: _invoices(provider, d_from, today, errors))):
         try:
             found.update({f["id"]: f for f in fn()})
         except Exception as e:                                       # un contrôle en échec ne doit ni bloquer l'autre ni « corriger » ses anomalies

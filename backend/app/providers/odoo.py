@@ -1136,14 +1136,27 @@ class OdooProvider:
             for p in self._call("product.product", "read", ids=prod_ids[k:k + 400], fields=["type"], context={"active_test": False}):
                 kind[p["id"]] = "service" if p.get("type") == "service" else "goods" if p.get("type") in ("consu", "product") else ""
         hist: dict[int, dict[str, int]] = {}
+        notes: list[str] = []
         h_from = date(d_from.year - 2, 1, 1).isoformat()
-        for r in self._call("account.move.line", "formatted_read_group",
-                            domain=[("parent_state", "=", "posted"), ("display_type", "=", "product"), ("move_id.move_type", "in", types), ("date", ">=", h_from)],
-                            groupby=["commercial_partner_id", "account_id"], aggregates=["__count"]):
-            if r.get("commercial_partner_id") and r.get("account_id"):
-                c, _n = self._code_name(r["account_id"][1])
-                if c:
-                    hist.setdefault(r["commercial_partner_id"][0], {})[c] = hist.get(r["commercial_partner_id"][0], {}).get(c, 0) + int(r.get("__count") or 0)
+        base_dom = [("parent_state", "=", "posted"), ("display_type", "=", "product"), ("date", ">=", h_from)]
+        attempts = [(base_dom + [("move_id.move_type", "in", types)], "commercial_partner_id"), (base_dom + [("move_id.move_type", "in", types)], "partner_id"),
+                    (base_dom + [("journal_id.type", "in", ["sale", "purchase"])], "partner_id")]
+        last_err = ""
+        for dom, grp in attempts:       # l'historique par tiers ne sert qu'à la règle « compte inhabituel » : s'il est refusé, les autres règles continuent
+            try:
+                rows = self._call("account.move.line", "formatted_read_group", domain=dom, groupby=[grp, "account_id"], aggregates=["__count"])
+                for r in rows:
+                    if r.get(grp) and r.get("account_id"):
+                        c, _n = self._code_name(r["account_id"][1])
+                        if c:
+                            hh = hist.setdefault(r[grp][0], {})
+                            hh[c] = hh.get(c, 0) + int(r.get("__count") or 0)
+                last_err = ""
+                break
+            except Exception as e:
+                hist, last_err = {}, str(e)[:160]
+        if last_err:
+            notes.append(f"historique par tiers indisponible (règle « compte inhabituel pour ce tiers » ignorée) : {last_err}")
         norm_taxes = {tid: {"name": t["name"], "rate": float(t["amount"] or 0.0) if t["amount_type"] == "percent" else 0.0, "pct": t["amount_type"] == "percent", "incl": bool(t.get("price_include")),
                             "country": code.get((t.get("country_id") or [0])[0]) or None,
                             "scope": {"service": "service", "consu": "goods"}.get(t.get("tax_scope") or "")} for tid, t in taxes.items()}
@@ -1159,7 +1172,7 @@ class OdooProvider:
             out.append({"id": m["id"], "name": m["name"], "type": m["move_type"], "date": str(m["date"]), "partner": (m["partner_id"] or [0, ""])[1], "partner_id": pid,
                         "partner_country": code.get((p.get("country_id") or [0])[0]) or None, "partner_vat": p.get("vat") or "", "untaxed": float(m["amount_untaxed"] or 0.0),
                         "tax": float(m["amount_tax"] or 0.0), "total": float(m["amount_total"] or 0.0), "typed_total": float(m.get("quick_edit_total_amount") or 0.0), "lines": ls})
-        return {"moves": out, "taxes": norm_taxes, "history": hist, "company_country": code.get(((comp or [{}])[0].get("country_id") or [0])[0]) or None}
+        return {"notes": notes, "moves": out, "taxes": norm_taxes, "history": hist, "company_country": code.get(((comp or [{}])[0].get("country_id") or [0])[0]) or None}
 
     @staticmethod
     def _root_name(plan: dict, plans: list[dict]) -> str:

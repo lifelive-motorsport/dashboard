@@ -81,3 +81,75 @@ def test_split_bu_with_vehicle_and_account_in_the_split():
     bad = L(code="602030", account_name="FRAIS Historic Rally", bu_axes=["Historic Rally"], vehicles=["[Modern Rally] Porsche"])
     assert [i["rule"] for i in controls.check_line(bad)] == ["vehicle_bu"]
     assert controls.check_line(L(code="602030", account_name="FRAIS Historic Rally", bu_axes=["Historic Rally", "Modern Rally"])) == []
+
+
+# ---- contrôles des factures --------------------------------------------------------------------------------------------------------------------
+
+TAXES = {1: {"name": "21% G", "rate": 21.0, "pct": True, "incl": False, "country": "BE", "scope": "goods"},
+         2: {"name": "21% S", "rate": 21.0, "pct": True, "incl": False, "country": "BE", "scope": "service"},
+         3: {"name": "6% G", "rate": 6.0, "pct": True, "incl": False, "country": "BE", "scope": "goods"},
+         4: {"name": "20% FR", "rate": 20.0, "pct": True, "incl": False, "country": "FR", "scope": "goods"}}
+
+
+def inv(**k):
+    base = {"id": 1, "name": "FACTU/1", "type": "in_invoice", "date": "2026-11-25", "partner": "Fourn", "partner_id": 7, "partner_country": "BE", "partner_vat": "", "untaxed": 100.0, "tax": 21.0,
+            "total": 121.0, "typed_total": 0.0,
+            "lines": [{"id": 10, "code": "604010", "account": "ACHATS XC", "subtotal": 100.0, "tax_ids": [1], "name": "Pièce", "kind": "goods"}]}
+    base.update(k)
+    return base
+
+
+def inv_rules(m, history=None):
+    return sorted({i["rule"] for i in controls.check_invoice(m, TAXES, history or {}, "BE")})
+
+
+def test_clean_invoice_has_no_issue():
+    assert inv_rules(inv()) == []
+    assert inv_rules(inv(type="out_invoice", lines=[{"id": 10, "code": "700011", "account": "CA XC", "subtotal": 100.0, "tax_ids": [1], "name": "x", "kind": "goods"}])) == []
+
+
+def test_old_and_unusual_accounts_on_both_directions():
+    old = inv(lines=[{"id": 10, "code": "604099", "account": "old - ACHATS", "subtotal": 100.0, "tax_ids": [1], "name": "x", "kind": "goods"}])
+    assert inv_rules(old) == ["old_account"]
+    sale_on_expense = inv(type="out_invoice", lines=[{"id": 10, "code": "604010", "account": "ACHATS XC", "subtotal": 100.0, "tax_ids": [1], "name": "x", "kind": "goods"}])
+    assert inv_rules(sale_on_expense) == ["unusual_class"]
+    hist = {7: {"604020": 9, "604010": 1}}                                          # ce fournisseur est à 90 % sur 604020
+    assert inv_rules(inv(), hist) == ["unusual_partner"]
+    assert inv_rules(inv(), {7: {"604010": 9, "604020": 1}}) == []
+
+
+def test_vat_rates_scope_and_country():
+    two = inv(untaxed=200.0, tax=27.0, total=227.0, lines=[{"id": 1, "code": "604010", "account": "A", "subtotal": 100.0, "tax_ids": [1], "name": "a", "kind": "goods"},
+                                                           {"id": 2, "code": "604010", "account": "A", "subtotal": 100.0, "tax_ids": [3], "name": "b", "kind": "goods"}])
+    assert inv_rules(two) == ["vat_mixed"]
+    assert inv_rules(inv(lines=[{"id": 10, "code": "604010", "account": "A", "subtotal": 100.0, "tax_ids": [2], "name": "x", "kind": "goods"}])) == ["vat_scope"]
+    foreign = inv(partner_country="DE", tax=20.0, total=120.0, lines=[{"id": 10, "code": "604010", "account": "A", "subtotal": 100.0, "tax_ids": [4], "name": "x", "kind": "goods"}])
+    assert "vat_country" in inv_rules(foreign)                                      # TVA française ni de l'émetteur (DE) ni de la société (BE)
+    belgian_on_spanish_b2b = inv(type="out_invoice", partner_country="ES", partner_vat="ESB25515198", lines=[{"id": 10, "code": "700013", "account": "CA", "subtotal": 100.0, "tax_ids": [1], "name": "x", "kind": "goods"}])
+    assert "vat_country" in inv_rules(belgian_on_spanish_b2b)
+
+
+def test_totals_must_match():
+    assert inv_rules(inv(total=130.0)) == ["total_mismatch"]
+    assert inv_rules(inv(typed_total=99.0)) == ["total_mismatch"]
+    assert inv_rules(inv(tax=10.0, total=110.0)) == ["total_mismatch"]               # TVA ≠ taux × base
+    assert inv_rules(inv(untaxed=150.0, total=171.0)) == ["total_mismatch"]          # lignes ≠ total hors TVA
+
+
+def test_failing_scan_does_not_resolve_its_findings(monkeypatch):
+    from app import timesheets
+    monkeypatch.setattr(controls, "_coll", timesheets.Coll("control_findings_test3"))
+
+    class P:
+        ok = True
+        def analytic_lines(self, a, b):
+            return []
+        def invoice_audit(self, a, b):
+            if not self.ok:
+                raise RuntimeError("boom")
+            return {"moves": [inv(total=130.0)], "taxes": TAXES, "history": {}, "company_country": "BE"}
+    p = P()
+    assert controls.run(p, date(2026, 11, 30))["open"] == 1
+    p.ok = False
+    r = controls.run(p, date(2026, 11, 30))
+    assert r["errors"] and len(controls.findings("open")) == 1                       # l'anomalie reste ouverte : le contrôle était en panne

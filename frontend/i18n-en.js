@@ -2271,9 +2271,20 @@ Object.assign(EN_T, {
   'Pièce': 'Document',
   'Tiers': 'Partner',
   'Anomalie': 'Anomaly',
-  'Contrôle de la saisie dans Odoo (lecture seule) : chaque nuit, les lignes analytiques depuis le': 'Odoo entry check (read-only): every night, the analytic lines since',
-  'sont comparées : le compte comptable, l’axe BU et le véhicule doivent désigner la même BU. Une anomalie corrigée dans Odoo disparaît seule. Récapitulatif hebdomadaire par e-mail à :': 'are compared: the account, the BU axis and the vehicle must point to the same BU. An anomaly fixed in Odoo disappears by itself. Weekly summary e-mailed to:',
+  'sont contrôlées : cohérence compte comptable / axe BU / véhicule, comptes OLD ou inhabituels, TVA, totaux. Une anomalie corrigée dans Odoo disparaît seule. Récapitulatif hebdomadaire par e-mail à :': 'are checked: account / BU axis / vehicle consistency, OLD or unusual accounts, VAT, totals. An anomaly fixed in Odoo disappears by itself. Weekly summary e-mailed to:',
   'Le compte comptable et l\'axe BU ne désignent pas la même BU': 'The account and the BU axis do not point to the same BU',
   'Le véhicule est d\'une autre BU que la ligne (compte ou axe BU)': 'The vehicle belongs to another BU than the line (account or BU axis)',
   'Aucune BU analytique sur la ligne': 'No analytic BU on the line',
+});
+
+Object.assign(EN_T, {
+  'Contrôle en échec': 'Check failed',
+  'Compte comptable « OLD » utilisé': 'Old (OLD) account used',
+  'Compte d\'une classe inhabituelle pour ce type de facture': 'Account of an unusual class for this type of invoice',
+  'Compte inhabituel pour ce tiers': 'Unusual account for this partner',
+  'Taux de TVA différents (ou absents) sur la même facture': 'Different (or missing) VAT rates on the same invoice',
+  'TVA « services » sur une marchandise (ou l\'inverse)': '“Services” VAT on goods (or the reverse)',
+  'TVA d\'un pays qui ne correspond ni à l\'émetteur ni au destinataire': 'VAT of a country matching neither the issuer nor the recipient',
+  'Totaux de la facture qui ne correspondent pas': 'Invoice totals that do not match',
+  'Contrôle de la saisie dans Odoo (lecture seule) : chaque nuit, les factures (clients et fournisseurs) et les lignes analytiques depuis le': 'Odoo entry check (read-only): every night, invoices (customer and vendor) and analytic lines since',
 });

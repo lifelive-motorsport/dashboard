@@ -18,7 +18,16 @@ RULES = {
     "account_bu": "Le compte comptable et l'axe BU ne désignent pas la même BU",
     "vehicle_bu": "Le véhicule est d'une autre BU que la ligne (compte ou axe BU)",
     "missing_bu": "Aucune BU analytique sur la ligne",
+    "old_account": "Compte comptable « OLD » utilisé",
+    "unusual_class": "Compte d'une classe inhabituelle pour ce type de facture",
+    "unusual_partner": "Compte inhabituel pour ce tiers",
+    "vat_mixed": "Taux de TVA différents (ou absents) sur la même facture",
+    "vat_scope": "TVA « services » sur une marchandise (ou l'inverse)",
+    "vat_country": "TVA d'un pays qui ne correspond ni à l'émetteur ni au destinataire",
+    "total_mismatch": "Totaux de la facture qui ne correspondent pas",
 }
+ANALYTIC_RULES = {"account_bu", "vehicle_bu", "missing_bu"}
+EU = {"AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"}
 REAL_BU = {"XC", "MODERN_RALLY", "HISTORIC_RALLY", "HISTORIC_RACING"}
 _AXIS = {"xc": "XC", "modern rally": "MODERN_RALLY", "historic rally": "HISTORIC_RALLY", "historic racing": "HISTORIC_RACING"}
 
@@ -115,6 +124,89 @@ def find_issues(lines: list[dict]) -> list[dict]:
     return out
 
 
+# ---- Contrôles des factures (fournisseurs et clients, notes de crédit comprises) ---------------------------------------------------------------
+
+def _issue(m: dict, rule: str, detail: str, line: dict | None = None) -> dict:
+    lid = line["id"] if line else 0
+    return {"id": f"m{m['id']}:{rule}:{lid}", "rule": rule, "detail": detail, "line_id": lid, "move_id": m["id"], "move": m.get("name", ""), "move_type": m.get("type", ""),
+            "partner": m.get("partner", ""), "date": m["date"], "amount": round(abs(float(m.get("total") or 0.0)), 2),
+            "account": f"{line['code']} {line['account']}".strip() if line else "", "bu_axis": "", "vehicle": ""}
+
+
+def _rate(tax_ids: list[int], taxes: dict) -> float | None:
+    """Taux total (en %) des taxes en pourcentage d'une ligne ; None s'il n'y a aucune taxe."""
+    ts = [taxes[t] for t in tax_ids if t in taxes]
+    return sum(t["rate"] for t in ts if t.get("pct", True)) if ts else None
+
+
+def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | None) -> list[dict]:
+    """Anomalies d'une facture normalisée {id, name, type, date, partner, partner_id, partner_country, partner_vat, untaxed, tax, total, typed_total, lines: [...]}."""
+    out = []
+    out_inv = m["type"].startswith("out_")
+    lines = [l for l in m["lines"]]
+    # 1. comptes « OLD », classe de compte, compte inhabituel pour le tiers
+    hist = history.get(m.get("partner_id"), {})
+    htot = sum(hist.values())
+    top = max(hist, key=hist.get) if hist else None
+    for l in lines:
+        if bumod.is_old(l["account"]):
+            out.append(_issue(m, "old_account", f"Compte {l['code']} {l['account']} : ancien compte, à ne plus utiliser", l))
+            continue
+        allowed = {"7"} if out_inv else {"2", "3", "6"}
+        if l["code"][:1] and l["code"][:1] not in allowed:
+            out.append(_issue(m, "unusual_class", f"Compte {l['code']} {l['account']} sur une facture {'client' if out_inv else 'fournisseur'} (classes attendues : {', '.join(sorted(allowed))})", l))
+        elif top and htot >= 5 and hist[top] / htot >= 0.8 and l["code"] != top and hist.get(l["code"], 0) <= 1:
+            out.append(_issue(m, "unusual_partner", f"Compte {l['code']} {l['account']} ; ce tiers est habituellement sur {top} ({hist[top]} fois sur {htot})", l))
+    # 2. TVA : taux différents, nature du produit, pays
+    billed = [l for l in lines if abs(l.get("subtotal") or 0.0) > 0.004]
+    rates = {}
+    for l in billed:
+        r = _rate(l["tax_ids"], taxes)
+        rates.setdefault(r, []).append(l)
+    if len(rates) > 1:
+        txt = " · ".join(f"{'sans TVA' if r is None else f'{r:g} %'} ({len(ls)} ligne{'s' if len(ls) > 1 else ''})" for r, ls in sorted(rates.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)))
+        out.append(_issue(m, "vat_mixed", f"Taux différents sur la même facture : {txt}"))
+    for l in billed:
+        for tid in l["tax_ids"]:
+            t = taxes.get(tid)
+            if t and t.get("scope") and l.get("kind") and t["scope"] != l["kind"]:
+                out.append(_issue(m, "vat_scope", f"Ligne « {l.get('name', '')[:40]} » ({'marchandise' if l['kind'] == 'goods' else 'service'}) avec la taxe « {t['name']} » ({'marchandises' if t['scope'] == 'goods' else 'services'})", l))
+                break
+    pc = (m.get("partner_country") or "").upper()
+    cc = (company_country or "").upper()
+    used = {tid for l in billed for tid in l["tax_ids"]}
+    for tid in sorted(used):
+        t = taxes.get(tid)
+        if not t or not t.get("country") or not t.get("rate"):
+            continue
+        tc = t["country"].upper()
+        if pc and cc and tc not in {pc, cc}:
+            out.append(_issue(m, "vat_country", f"Taxe « {t['name']} » ({tc}) alors que {'le client' if out_inv else 'le fournisseur'} est en {pc} et la société en {cc}"))
+        elif out_inv and cc and pc and pc != cc and pc in EU and m.get("partner_vat") and tc == cc:
+            out.append(_issue(m, "vat_country", f"TVA {cc} ({t['name']}) facturée à un client assujetti d'un autre pays de l'UE ({pc}, n° de TVA {m['partner_vat']}) : autoliquidation attendue"))
+    # 3. totaux
+    gap = abs(float(m["untaxed"]) + float(m["tax"]) - float(m["total"]))
+    if gap > 0.02:
+        out.append(_issue(m, "total_mismatch", f"HT {m['untaxed']:.2f} + TVA {m['tax']:.2f} ≠ total {m['total']:.2f} (écart {gap:.2f})"))
+    sub = sum(abs(l.get("subtotal") or 0.0) for l in lines)
+    if abs(sub - abs(float(m["untaxed"]))) > 0.05 + 0.01 * len(lines):
+        out.append(_issue(m, "total_mismatch", f"Somme des lignes {sub:.2f} ≠ total hors TVA {abs(float(m['untaxed'])):.2f}"))
+    if m.get("typed_total") and abs(abs(float(m["typed_total"])) - abs(float(m["total"]))) > 0.02:
+        out.append(_issue(m, "total_mismatch", f"Total saisi à la main {abs(float(m['typed_total'])):.2f} ≠ total de la facture {abs(float(m['total'])):.2f}"))
+    if all(t in taxes and taxes[t].get("pct", True) and not taxes[t].get("incl") for l in billed for t in l["tax_ids"]) and billed:
+        calc = sum(abs(l["subtotal"]) * (_rate(l["tax_ids"], taxes) or 0.0) / 100 for l in billed)
+        if abs(calc - abs(float(m["tax"]))) > 0.02 * len(billed) + 0.02:
+            out.append(_issue(m, "total_mismatch", f"TVA recalculée d'après les taux {calc:.2f} ≠ TVA de la facture {abs(float(m['tax'])):.2f}"))
+    return out
+
+
+def find_invoice_issues(data: dict) -> list[dict]:
+    out = []
+    for m in data.get("moves", []):
+        out += check_invoice(m, data.get("taxes", {}), data.get("history", {}), data.get("company_country"))
+    return out
+
+
 # ---- Suivi dans le temps ----------------------------------------------------------------------------------------------------------------------
 
 _coll = None
@@ -140,11 +232,19 @@ def run(provider, today: date | None = None) -> dict:
     """Relit les lignes analytiques depuis le 1er janvier (voir `since`) et met à jour les anomalies : nouvelles, toujours ouvertes, corrigées (disparues d'Odoo)."""
     today = today or date.today()
     d_from = since(today)
-    found = {f["id"]: f for f in find_issues(provider.analytic_lines(d_from, today))}
+    found, errors, failed = {}, [], set()
+    for name, rules, fn in (("analytique", ANALYTIC_RULES, lambda: find_issues(provider.analytic_lines(d_from, today))),
+                            ("factures", set(RULES) - ANALYTIC_RULES, lambda: find_invoice_issues(provider.invoice_audit(d_from, today)))):
+        try:
+            found.update({f["id"]: f for f in fn()})
+        except Exception as e:                                       # un contrôle en échec ne doit ni bloquer l'autre ni « corriger » ses anomalies
+            log.exception("Contrôle %s impossible", name)
+            errors.append(f"{name} : {e}")
+            failed |= rules
     ts = _now().isoformat()
     new = resolved = reopened = 0
     for old in coll().all():
-        if old["id"] in found or old.get("status") != "open" or old["date"] < d_from.isoformat():
+        if old["id"] in found or old.get("status") != "open" or old["date"] < d_from.isoformat() or old.get("rule") in failed:
             continue
         coll().put(old["id"], {**old, "status": "resolved", "resolved_at": ts})
         resolved += 1
@@ -156,7 +256,7 @@ def run(provider, today: date | None = None) -> dict:
             if cur.get("status") != "open":
                 reopened += 1
             coll().put(fid, {**cur, **f, "status": "open", "last_seen": ts, "resolved_at": None})
-    return {"scanned_from": d_from.isoformat(), "open": len(found), "new": new, "resolved": resolved, "reopened": reopened}
+    return {"scanned_from": d_from.isoformat(), "open": len(found), "new": new, "resolved": resolved, "reopened": reopened, "errors": errors}
 
 
 def findings(status: str = "open") -> list[dict]:

@@ -1091,6 +1091,76 @@ class OdooProvider:
                         "cols": "; ".join(f"{root_of[c]} = {r[c][1]}" for c in cols if r.get(c))})
         return out
 
+    def invoice_audit(self, d_from: date, d_to: date) -> dict:
+        """Factures et notes de crédit (clients ET fournisseurs) comptabilisées de la période, avec leurs lignes, taxes, tiers et pays, pour les contrôles de `controls.py`
+        (comptes « OLD » ou inhabituels, TVA incohérente, totaux). Lecture seule ; les champs facultatifs d'Odoo (total saisi, portée des taxes) sont testés avant lecture."""
+        types = ["in_invoice", "in_refund", "out_invoice", "out_refund"]
+        mfields = set(self._call("account.move", "fields_get", attributes=["type"]))
+        tfields = set(self._call("account.tax", "fields_get", attributes=["type"]))
+        base = ["name", "move_type", "date", "partner_id", "commercial_partner_id", "amount_untaxed", "amount_tax", "amount_total"]
+        moves_raw, offset = [], 0
+        while True:
+            chunk = self._call("account.move", "search_read", domain=[("state", "=", "posted"), ("move_type", "in", types), ("date", ">=", d_from.isoformat()), ("date", "<=", d_to.isoformat())],
+                               fields=base + (["quick_edit_total_amount"] if "quick_edit_total_amount" in mfields else []), limit=2000, offset=offset, order="id")
+            moves_raw += chunk
+            if len(chunk) < 2000 or len(moves_raw) >= 50_000:
+                break
+            offset += 2000
+        ids = [m["id"] for m in moves_raw]
+        lines: dict[int, list[dict]] = {}
+        for k in range(0, len(ids), 400):
+            for l in self._call("account.move.line", "search_read", domain=[("move_id", "in", ids[k:k + 400]), ("display_type", "=", "product")],
+                                fields=["move_id", "account_id", "tax_ids", "price_subtotal", "product_id", "name"]):
+                lines.setdefault(l["move_id"][0], []).append(l)
+        tax_ids = sorted({t for ls in lines.values() for l in ls for t in l["tax_ids"]})
+        taxes: dict[int, dict] = {}
+        tfl = ["name", "amount", "amount_type", "price_include"] + [f for f in ("country_id", "tax_scope") if f in tfields]
+        for k in range(0, len(tax_ids), 400):
+            for t in self._call("account.tax", "read", ids=tax_ids[k:k + 400], fields=tfl, context={"active_test": False}):
+                taxes[t["id"]] = t
+        country_ids = sorted({t["country_id"][0] for t in taxes.values() if t.get("country_id")})
+        partner_ids = sorted({(m["commercial_partner_id"] or m["partner_id"] or [0])[0] for m in moves_raw} - {0})
+        partners: dict[int, dict] = {}
+        for k in range(0, len(partner_ids), 400):
+            for p in self._call("res.partner", "read", ids=partner_ids[k:k + 400], fields=["country_id", "vat"], context={"active_test": False}):
+                partners[p["id"]] = p
+                if p.get("country_id"):
+                    country_ids.append(p["country_id"][0])
+        comp = self._call("res.company", "search_read", domain=[], fields=["country_id"], limit=1)
+        if comp and comp[0].get("country_id"):
+            country_ids.append(comp[0]["country_id"][0])
+        code = {c["id"]: (c["code"] or "") for c in self._call("res.country", "read", ids=sorted(set(country_ids)), fields=["code"])} if country_ids else {}
+        prod_ids = sorted({l["product_id"][0] for ls in lines.values() for l in ls if l.get("product_id")})
+        kind: dict[int, str] = {}
+        for k in range(0, len(prod_ids), 400):
+            for p in self._call("product.product", "read", ids=prod_ids[k:k + 400], fields=["type"], context={"active_test": False}):
+                kind[p["id"]] = "service" if p.get("type") == "service" else "goods" if p.get("type") in ("consu", "product") else ""
+        hist: dict[int, dict[str, int]] = {}
+        h_from = date(d_from.year - 2, 1, 1).isoformat()
+        for r in self._call("account.move.line", "formatted_read_group",
+                            domain=[("parent_state", "=", "posted"), ("display_type", "=", "product"), ("move_id.move_type", "in", types), ("date", ">=", h_from)],
+                            groupby=["commercial_partner_id", "account_id"], aggregates=["__count"]):
+            if r.get("commercial_partner_id") and r.get("account_id"):
+                c, _n = self._code_name(r["account_id"][1])
+                if c:
+                    hist.setdefault(r["commercial_partner_id"][0], {})[c] = hist.get(r["commercial_partner_id"][0], {}).get(c, 0) + int(r.get("__count") or 0)
+        norm_taxes = {tid: {"name": t["name"], "rate": float(t["amount"] or 0.0) if t["amount_type"] == "percent" else 0.0, "pct": t["amount_type"] == "percent", "incl": bool(t.get("price_include")),
+                            "country": code.get((t.get("country_id") or [0])[0]) or None,
+                            "scope": {"service": "service", "consu": "goods"}.get(t.get("tax_scope") or "")} for tid, t in taxes.items()}
+        out = []
+        for m in moves_raw:
+            pid = (m["commercial_partner_id"] or m["partner_id"] or [0, ""])[0]
+            p = partners.get(pid, {})
+            ls = []
+            for l in lines.get(m["id"], []):
+                c, an = self._code_name((l["account_id"] or [0, ""])[1])
+                ls.append({"id": l["id"], "code": c or "", "account": an, "subtotal": float(l["price_subtotal"] or 0.0), "tax_ids": list(l["tax_ids"]), "name": l.get("name") or "",
+                           "kind": kind.get((l.get("product_id") or [0])[0]) or None})
+            out.append({"id": m["id"], "name": m["name"], "type": m["move_type"], "date": str(m["date"]), "partner": (m["partner_id"] or [0, ""])[1], "partner_id": pid,
+                        "partner_country": code.get((p.get("country_id") or [0])[0]) or None, "partner_vat": p.get("vat") or "", "untaxed": float(m["amount_untaxed"] or 0.0),
+                        "tax": float(m["amount_tax"] or 0.0), "total": float(m["amount_total"] or 0.0), "typed_total": float(m.get("quick_edit_total_amount") or 0.0), "lines": ls})
+        return {"moves": out, "taxes": norm_taxes, "history": hist, "company_country": code.get(((comp or [{}])[0].get("country_id") or [0])[0]) or None}
+
     @staticmethod
     def _root_name(plan: dict, plans: list[dict]) -> str:
         by_id = {p["id"]: p for p in plans}

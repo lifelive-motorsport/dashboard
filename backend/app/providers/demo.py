@@ -91,6 +91,21 @@ class DemoProvider:
                 {**base, "id": 9002, "code": "604020", "account_name": "ACHATS Modern Rally", "bu_axes": ["Historic Racing"], "vehicles": [], "move_id": 502, "move": "FACTU/DEMO/0097", "amount": 120.0},
                 {**base, "id": 9003, "code": "602020", "account_name": "FRAIS Modern Rally", "bu_axes": ["Modern Rally"], "vehicles": ["[Modern Rally] Porsche 992 Rally GT3"], "move_id": 503, "move": "FACTU/DEMO/0098"}]
 
+    def invoice_audit(self, d_from: date, d_to: date) -> dict:
+        """Factures fictives pour la démonstration du contrôle : un compte OLD, une TVA belge sur un client espagnol assujetti, un total incohérent."""
+        d = d_to.isoformat()
+        taxes = {1: {"name": "21% G", "rate": 21.0, "pct": True, "incl": False, "country": "BE", "scope": "goods"}, 2: {"name": "21% S", "rate": 21.0, "pct": True, "incl": False, "country": "BE", "scope": "service"},
+                 3: {"name": "0% EU", "rate": 0.0, "pct": True, "incl": False, "country": "BE", "scope": None}}
+        def line(i, code, account, sub, tax, kind=None):
+            return {"id": i, "code": code, "account": account, "subtotal": sub, "tax_ids": [tax], "name": "Article", "kind": kind}
+        moves = [{"id": 601, "name": "FACTU/DEMO/0201", "type": "in_invoice", "date": d, "partner": "Fournisseur démo", "partner_id": 1, "partner_country": "BE", "partner_vat": "", "untaxed": 100.0, "tax": 21.0,
+                  "total": 121.0, "typed_total": 0.0, "lines": [line(1, "602099", "old - FRAIS divers", 100.0, 1, "goods")]},
+                 {"id": 602, "name": "INV/DEMO/0301", "type": "out_invoice", "date": d, "partner": "Industrias Lahoz SL", "partner_id": 2, "partner_country": "ES", "partner_vat": "ESB25515198", "untaxed": 290.0,
+                  "tax": 60.9, "total": 350.9, "typed_total": 0.0, "lines": [line(2, "700013", "CA XC Goldspeed EAX", 290.0, 1, "goods")]},
+                 {"id": 603, "name": "INV/DEMO/0302", "type": "out_invoice", "date": d, "partner": "Client démo", "partner_id": 3, "partner_country": "BE", "partner_vat": "", "untaxed": 100.0,
+                  "tax": 21.0, "total": 130.0, "typed_total": 0.0, "lines": [line(3, "700011", "CA XC Workshop", 100.0, 2, "service")]}]
+        return {"moves": moves, "taxes": taxes, "history": {}, "company_country": "BE"}
+
     def events(self, d_from: date, d_to: date) -> dict:
         s = _scale(d_from, d_to)
         demo = [("Meeting A (démo)", "XC", 180_000, 120_000, 22_000, 0), ("Meeting B (démo)", "XC", 95_000, 80_000, 18_000, 0),

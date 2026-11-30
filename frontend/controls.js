@@ -11,7 +11,7 @@ async function ctLoad() {
 }
 async function ctRun() {
   ct.loading = true; ct.msg = null; ctDraw();
-  try { const r = await rsCall('/api/admin/controls/run', {method: 'POST', body: '{}'}); ct.msg = `${tx('Contrôle terminé')} : ${r.open} ${tx('anomalie(s) ouverte(s)')}, ${r.new} ${tx('nouvelle(s)')}, ${r.resolved} ${tx('corrigée(s)')}.`; ct.ok = true; await ctLoad(); return; }
+  try { const r = await rsCall('/api/admin/controls/run', {method: 'POST', body: '{}'}); ct.msg = `${tx('Contrôle terminé')} : ${r.open} ${tx('anomalie(s) ouverte(s)')}, ${r.new} ${tx('nouvelle(s)')}, ${r.resolved} ${tx('corrigée(s)')}.` + ((r.errors || []).length ? ` ⚠ ${tx('Contrôle en échec')} : ${r.errors.join(' | ')}` : ''); ct.ok = !(r.errors || []).length; await ctLoad(); return; }
   catch (e) { ct.msg = e.message; ct.ok = false; }
   ct.loading = false; ctDraw();
 }
@@ -25,7 +25,7 @@ function ctDraw() {
   const cell = r => `<tr><td>${esc(fmtDate(r.date))}</td><td>${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">${esc(r.move)}</a>` : esc(r.move)}</td><td>${esc(r.partner)}</td>
     <td>${esc(tx(ct.rules[r.rule] || r.rule))}<br><small class="na">${esc(r.detail)}</small></td><td>${eur(r.amount)}</td><td><small class="na">${esc(tx('Vu depuis le'))} ${esc(fmtDate((r.first_seen || '').slice(0, 10)))}</small></td></tr>`;
   const body = rows.length ? table(['Date', 'Pièce', 'Tiers', 'Anomalie', 'Montant', ''], rows.map(cell)) : `<p class="na">${esc(tx('Aucune anomalie ouverte.'))}</p>`;
-  el.innerHTML = `<p class="na">${esc(tx('Contrôle de la saisie dans Odoo (lecture seule) : chaque nuit, les lignes analytiques depuis le'))} ${esc(fmtDate(ct.since))} ${esc(tx('sont comparées : le compte comptable, l’axe BU et le véhicule doivent désigner la même BU. Une anomalie corrigée dans Odoo disparaît seule. Récapitulatif hebdomadaire par e-mail à :'))} ${esc(ct.recipients.join(', ') || '—')}.</p>${bar}${msg}${body}`;
+  el.innerHTML = `<p class="na">${esc(tx('Contrôle de la saisie dans Odoo (lecture seule) : chaque nuit, les factures (clients et fournisseurs) et les lignes analytiques depuis le'))} ${esc(fmtDate(ct.since))} ${esc(tx('sont contrôlées : cohérence compte comptable / axe BU / véhicule, comptes OLD ou inhabituels, TVA, totaux. Une anomalie corrigée dans Odoo disparaît seule. Récapitulatif hebdomadaire par e-mail à :'))} ${esc(ct.recipients.join(', ') || '—')}.</p>${bar}${msg}${body}`;
   if (typeof i18nNode === 'function' && LANG === 'en') i18nNode(el);
 }
 document.addEventListener('change', e => { if (e.target.id === 'ct-rule') { ct.rule = e.target.value; ctDraw(); } });

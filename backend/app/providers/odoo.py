@@ -1048,7 +1048,14 @@ class OdooProvider:
             raise LookupError(f"Axe analytique « {settings.BU_PLAN} » introuvable (variable BU_PLAN).")
         bu_col = self._plan_column(bu_plan, all_plans)
         root_of = {self._plan_column(p, all_plans): self._root_name(p, all_plans) for p in all_plans}
-        cols = sorted(root_of)
+        try:       # seuls les axes dont la colonne existe réellement sur les lignes analytiques (un axe sans compte n'en a pas toujours)
+            have = set(self._call("account.analytic.line", "fields_get", attributes=["type"]))
+        except Exception:
+            have = set()
+        cols = sorted(c for c in root_of if c in have or not have)
+        if bu_col not in cols:
+            cols.append(bu_col)
+        cols += [c for c in sorted(veh_cols) if c not in cols]
         exact = {"xc", "modern rally", "historic rally", "historic racing", "others"}
         prefixes = ("602", "603", "604", "700")
         domain = [("date", ">=", d_from.isoformat()), ("date", "<=", d_to.isoformat())] + ["|"] * (len(prefixes) - 1) + [("general_account_id.code", "=like", f"{p}%") for p in prefixes]

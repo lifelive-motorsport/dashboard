@@ -179,3 +179,13 @@ def test_reverse_charge_tax_has_no_net_vat():
     assert [i["rule"] for i in controls.check_invoice(wrong, taxes, {}, "BE")] == ["total_mismatch"]
     unknown = {5: dict(taxes[5], net=None)}
     assert controls.check_invoice(m, unknown, {}, "BE") == []                       # effet net inconnu : on ne recalcule pas
+
+
+def test_transport_line_with_service_vat_is_normal():
+    taxes = {8: {"name": "0% EU S", "rate": 0.0, "pct": True, "incl": False, "net": 1.0, "country": "BE", "scope": "service"}}
+    line = {"id": 1, "code": "700010", "account": "CA XC Manufacturer", "subtotal": 439.0, "tax_ids": [8], "name": "Engine on wooden pallet to Bulgaria", "kind": "goods", "pname": "[920001] Transport"}
+    m = inv(type="out_invoice", partner_country="BG", partner_vat="BG207886006", untaxed=439.0, tax=0.0, total=439.0, lines=[line])
+    rules = lambda mv: sorted({i["rule"] for i in controls.check_invoice(mv, taxes, {}, "BE")})
+    assert "vat_scope" not in rules(m)                                                 # produit « Transport » : normal en TVA services
+    part = dict(line, pname="[100] Pièce moteur", name="Pièce")
+    assert "vat_scope" in rules(dict(m, lines=[part]))                                 # une vraie marchandise en TVA services reste signalée

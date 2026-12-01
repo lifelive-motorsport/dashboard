@@ -1144,9 +1144,16 @@ class OdooProvider:
         code = {c["id"]: (c["code"] or "") for c in self._call("res.country", "read", ids=sorted(set(country_ids)), fields=["code"])} if country_ids else {}
         prod_ids = sorted({l["product_id"][0] for ls in lines.values() for l in ls if l.get("product_id")})
         kind: dict[int, str] = {}
+        pname: dict[int, str] = {}
+        pfields = set(self._call("product.product", "fields_get", attributes=["type"]))
         for k in range(0, len(prod_ids), 400):
-            for p in self._call("product.product", "read", ids=prod_ids[k:k + 400], fields=["type"], context={"active_test": False}):
-                kind[p["id"]] = "service" if p.get("type") == "service" else "goods" if p.get("type") in ("consu", "product") else ""
+            for p in self._call("product.product", "read", ids=prod_ids[k:k + 400], fields=["type", "display_name"] + (["is_storable"] if "is_storable" in pfields else []), context={"active_test": False}):
+                pname[p["id"]] = p.get("display_name") or ""
+                if p.get("type") == "service":
+                    kind[p["id"]] = "service"
+                elif p.get("type") in ("consu", "product"):
+                    # un consommable non stocké (transport, port, frais…) n'est pas une marchandise : on ne le compare pas à la taxe
+                    kind[p["id"]] = "goods" if p.get("is_storable", True) else ""
         hist: dict[int, dict[str, int]] = {}
         notes: list[str] = []
         h_from = date(d_from.year - 2, 1, 1).isoformat()
@@ -1180,7 +1187,7 @@ class OdooProvider:
             for l in lines.get(m["id"], []):
                 c, an = self._code_name((l["account_id"] or [0, ""])[1])
                 ls.append({"id": l["id"], "code": c or "", "account": an, "subtotal": float(l["price_subtotal"] or 0.0), "tax_ids": list(l["tax_ids"]), "name": l.get("name") or "",
-                           "kind": kind.get((l.get("product_id") or [0])[0]) or None})
+                           "kind": kind.get((l.get("product_id") or [0])[0]) or None, "pname": pname.get((l.get("product_id") or [0])[0], "")})
             out.append({"id": m["id"], "name": m["name"], "type": m["move_type"], "date": str(m["date"]), "partner": (m["partner_id"] or [0, ""])[1], "partner_id": pid,
                         "partner_country": code.get((p.get("country_id") or [0])[0]) or None, "partner_vat": p.get("vat") or "", "untaxed": float(m["amount_untaxed"] or 0.0),
                         "tax": float(m["amount_tax"] or 0.0), "total": float(m["amount_total"] or 0.0), "typed_total": float(m.get("quick_edit_total_amount") or 0.0), "lines": ls})

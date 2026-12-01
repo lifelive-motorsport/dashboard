@@ -27,6 +27,7 @@ RULES = {
     "total_mismatch": "Totaux de la facture qui ne correspondent pas",
 }
 ANALYTIC_RULES = {"account_bu", "vehicle_bu", "missing_bu"}
+_SERVICEISH = re.compile(settings.CONTROL_SERVICE_WORDS, re.I) if settings.CONTROL_SERVICE_WORDS else re.compile(r"(?!x)x")      # produits de service même s'ils sont typés « marchandise » dans Odoo
 EU = {"AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"}
 REAL_BU = {"XC", "MODERN_RALLY", "HISTORIC_RALLY", "HISTORIC_RACING"}
 _AXIS = {"xc": "XC", "modern rally": "MODERN_RALLY", "historic rally": "HISTORIC_RALLY", "historic racing": "HISTORIC_RACING"}
@@ -169,7 +170,7 @@ def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | No
     for l in billed:
         for tid in l["tax_ids"]:
             t = taxes.get(tid)
-            if t and t.get("scope") and l.get("kind") and t["scope"] != l["kind"]:
+            if t and t.get("scope") and l.get("kind") and t["scope"] != l["kind"] and not _SERVICEISH.search(f"{l.get('pname', '')} {l.get('name', '')}"):
                 out.append(_issue(m, "vat_scope", f"Ligne « {l.get('name', '')[:40]} » ({'marchandise' if l['kind'] == 'goods' else 'service'}) avec la taxe « {t['name']} » ({'marchandises' if t['scope'] == 'goods' else 'services'})", l))
                 break
     pc = (m.get("partner_country") or "").upper()

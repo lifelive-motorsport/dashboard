@@ -121,3 +121,4 @@ SCHEDULER_LOCATION = os.getenv("SCHEDULER_LOCATION", "europe-west1")      # rég
 # Contrôle de la saisie comptable (backend/app/controls.py) : jours relus à chaque passage et destinataires du récapitulatif hebdomadaire (vide = les Super Users)
 CONTROL_DAYS = int(os.getenv("CONTROL_DAYS", "0"))                  # 0 = depuis le 1er janvier (au moins 30 jours) ; sinon nombre de jours relus
 CONTROL_RECIPIENTS = _list("CONTROL_RECIPIENTS")
+CONTROL_SERVICE_WORDS = os.getenv("CONTROL_SERVICE_WORDS", r"transport|freight|fret|shipping|livraison|delivery|\bport\b|carriage")     # lignes jamais comparées « marchandise / service » (insensible à la casse)

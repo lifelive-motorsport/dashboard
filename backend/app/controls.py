@@ -22,7 +22,7 @@ RULES = {
     "old_account": "Compte comptable « OLD » utilisé",
     "unusual_class": "Compte d'une classe inhabituelle pour ce type de facture",
     "unusual_partner": "Compte inhabituel pour ce tiers",
-    "vat_mixed": "Taux de TVA différents (ou absents) sur le même compte de la même facture",
+    "vat_mixed": "Taux de TVA positifs différents sur le même compte de la même facture",
     "vat_scope": "TVA « services » sur une marchandise (ou l'inverse)",
     "vat_country": "TVA d'un pays qui ne correspond ni à l'émetteur ni au destinataire",
     "total_mismatch": "Totaux de la facture qui ne correspondent pas",
@@ -178,7 +178,10 @@ def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | No
         if (l.get("subtotal") or 0.0) < 0:
             continue                    # réduction, remise, acompte déduit : ligne négative, suit son propre taux (hors contrôle « taux différents »)
         sc = next((taxes[t].get("scope") for t in l["tax_ids"] if t in taxes and taxes[t].get("scope")), None)
-        by_scope.setdefault((sc, l.get("code")), {}).setdefault(_rate(l["tax_ids"], taxes), []).append(l)
+        r = _rate(l["tax_ids"], taxes)
+        if not r:
+            continue                    # 0 % ou sans TVA : exonération (art. 28 du code TVA…), autoliquidation, frais : ne se compare pas aux taux positifs
+        by_scope.setdefault((sc, l.get("code")), {}).setdefault(r, []).append(l)
     multi_country = _VAT_FREE_PARTNER.search(m.get("partner") or "")      # émetteurs de cartes carburant (DKV…) : la TVA suit le pays du plein, donc taux et pays de taxe multiples sont normaux
     for (sc, _code), rates in by_scope.items():
         if multi_country:

@@ -198,8 +198,8 @@ def test_negative_discount_line_is_ignored_by_mixed_rate_rule():
             lines=[{"id": 1, "code": "602012", "account": "FRAIS XC", "subtotal": 94.94, "tax_ids": [1], "name": "Formule", "kind": None},
                    {"id": 2, "code": "602012", "account": "FRAIS XC", "subtotal": -6.63, "tax_ids": [5], "name": "Réduction", "kind": None}])
     assert "vat_mixed" not in {i["rule"] for i in controls.check_invoice(m, taxes, {}, "BE")}
-    two_positive = dict(m, lines=[dict(m["lines"][0]), dict(m["lines"][1], subtotal=6.63)])
-    assert "vat_mixed" in {i["rule"] for i in controls.check_invoice(two_positive, taxes, {}, "BE")}      # deux lignes positives à des taux différents : toujours signalé
+    two_positive = dict(m, lines=[dict(m["lines"][0]), dict(m["lines"][1], subtotal=6.63, tax_ids=[3])])
+    assert "vat_mixed" in {i["rule"] for i in controls.check_invoice(two_positive, {**taxes, 3: TAXES[3]}, {}, "BE")}      # deux lignes positives à 21 % et 6 % (même compte et même nature) : toujours signalé
 
 
 def test_general_expenses_journal_may_use_any_class_but_needs_analytic():
@@ -289,3 +289,15 @@ def test_unusual_partner_ignores_cost_type_within_the_same_bu():
     assert "unusual_partner" not in {i["rule"] for i in controls.check_invoice(m, taxes, hist, "BE")}
     other_bu = inv(lines=[{"id": 10, "code": "602020", "account": "FRAIS Modern Rally", "subtotal": 100.0, "tax_ids": [1], "name": "x", "kind": None, "analytic": True}])
     assert "unusual_partner" in {i["rule"] for i in controls.check_invoice(other_bu, taxes, hist, "BE")}      # autre BU que d'habitude : signalé
+
+
+def test_zero_rate_exemption_line_does_not_count_as_a_different_rate():
+    # facture Engie : électricité à 21 % et « exonération art. 28 du code TVA » à 0 %, même compte 612013
+    taxes = {1: {"name": "21% S", "rate": 21.0, "pct": True, "incl": False, "net": 1.0, "country": "BE", "scope": "service"},
+             2: {"name": "0% S", "rate": 0.0, "pct": True, "incl": False, "net": 1.0, "country": "BE", "scope": "service"},
+             3: {"name": "6% S", "rate": 6.0, "pct": True, "incl": False, "net": 1.0, "country": "BE", "scope": "service"}}
+    line = lambda i, sub, t: {"id": i, "code": "612013", "account": "Électricité", "subtotal": sub, "tax_ids": [t], "name": "Électricité", "kind": None, "analytic": True}
+    m = inv(journal="Purchase journal General Expenses", untaxed=1085.77, tax=227.59, total=1313.36, lines=[line(1, 1083.76, 1), line(2, 2.01, 2)])
+    rules = lambda mv: {i["rule"] for i in controls.check_invoice(mv, taxes, {}, "BE")}
+    assert "vat_mixed" not in rules(m)
+    assert "vat_mixed" in rules(dict(m, lines=[line(1, 1083.76, 1), line(2, 2.01, 3)]))                  # 21 % et 6 % sur le même compte : signalé

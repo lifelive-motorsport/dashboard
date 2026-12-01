@@ -225,3 +225,11 @@ def test_goods_and_services_may_have_different_vat_rates():
     assert "vat_mixed" not in rules(m)
     two_services = dict(m, lines=[m["lines"][0], dict(m["lines"][1], tax_ids=[3])])
     assert "vat_mixed" in rules(two_services)                                       # deux taux différents sur des services : signalé
+
+
+def test_service_typed_generic_product_with_goods_vat_is_not_flagged():
+    # facture INV/2026/01524 : « Various (XC Parts) » (typé service dans Odoo) vendu avec « 0% EU M » (marchandises) : correct
+    taxes = {7: {"name": "0% EU M", "rate": 0.0, "pct": True, "incl": False, "net": 1.0, "country": "BE", "scope": "goods"}}
+    m = inv(type="out_invoice", partner_country="NL", partner_vat="NL862071641B01", untaxed=4000.0, tax=0.0, total=4000.0,
+            lines=[{"id": 1, "code": "700010", "account": "CA XC Manufacturer", "subtotal": 4000.0, "tax_ids": [7], "name": "Sale of a used Yamaha MT09", "kind": "service", "pname": "Various (XC Parts)", "analytic": True}])
+    assert "vat_scope" not in {i["rule"] for i in controls.check_invoice(m, taxes, {}, "BE")}

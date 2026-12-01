@@ -233,3 +233,17 @@ def test_service_typed_generic_product_with_goods_vat_is_not_flagged():
     m = inv(type="out_invoice", partner_country="NL", partner_vat="NL862071641B01", untaxed=4000.0, tax=0.0, total=4000.0,
             lines=[{"id": 1, "code": "700010", "account": "CA XC Manufacturer", "subtotal": 4000.0, "tax_ids": [7], "name": "Sale of a used Yamaha MT09", "kind": "service", "pname": "Various (XC Parts)", "analytic": True}])
     assert "vat_scope" not in {i["rule"] for i in controls.check_invoice(m, taxes, {}, "BE")}
+
+
+def test_transport_product_with_goods_vat_is_flagged():
+    # facture INV/2026/01476 : « [920001] Transport » facturé en TVA « M » (marchandises) au lieu de « S »
+    taxes = {7: {"name": "0% EU M", "rate": 0.0, "pct": True, "incl": False, "net": 1.0, "country": "BE", "scope": "goods"},
+             8: {"name": "0% EU S", "rate": 0.0, "pct": True, "incl": False, "net": 1.0, "country": "BE", "scope": "service"}}
+
+    def facture(pname, tax, desc="x"):
+        return inv(type="out_invoice", partner_country="SK", partner_vat="SK2022372264", untaxed=189.49, tax=0.0, total=189.49,
+                   lines=[{"id": 1, "code": "700010", "account": "CA XC Manufacturer", "subtotal": 189.49, "tax_ids": [tax], "name": desc, "kind": "goods", "pname": pname, "analytic": True}])
+    rules = lambda mv: {i["rule"] for i in controls.check_invoice(mv, taxes, {}, "BE")}
+    assert "vat_scope" in rules(facture("[920001] Transport", 7))                      # transport en TVA M : signalé
+    assert "vat_scope" not in rules(facture("[920001] Transport", 8))                  # TVA S : correct
+    assert "vat_scope" not in rules(facture("Various (XC Parts)", 7, "Transport for the anti roll bar"))   # produit générique : seule la description parle de transport, on ne signale pas

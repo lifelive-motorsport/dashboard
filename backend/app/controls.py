@@ -181,6 +181,10 @@ def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | No
         for tid in l["tax_ids"]:
             t = taxes.get(tid)
             # seul sens contrôlé : une marchandise STOCKÉE facturée avec une taxe « services » ; l'inverse (produit typé « service », comme « Various (XC Parts) », avec une taxe marchandises) est trop souvent une fiche produit générique
+            if t and t.get("scope") == "goods" and _SERVICEISH.search(l.get("pname") or ""):
+                # produit de transport, fret, livraison… (d'après le NOM DU PRODUIT, pas la description libre) : prestation de service, TVA « S » attendue
+                out.append(_issue(m, "vat_scope", f"Produit « {l.get('pname')} » (transport / prestation de service) avec la taxe « {t['name']} » (marchandises) : TVA « S » attendue", l))
+                break
             if t and t.get("scope") == "service" and l.get("kind") == "goods" and not _SERVICEISH.search(f"{l.get('pname', '')} {l.get('name', '')}"):
                 out.append(_issue(m, "vat_scope", f"Ligne « {l.get('pname') or l.get('name', '')[:40]} » (marchandise en stock) avec la taxe « {t['name']} » (services)", l))
                 break

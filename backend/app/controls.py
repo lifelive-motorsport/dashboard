@@ -193,8 +193,9 @@ def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | No
         out.append(_issue(m, "total_mismatch", f"Somme des lignes {sub:.2f} ≠ total hors TVA {abs(float(m['untaxed'])):.2f}"))
     if m.get("typed_total") and abs(abs(float(m["typed_total"])) - abs(float(m["total"]))) > 0.02:
         out.append(_issue(m, "total_mismatch", f"Total saisi à la main {abs(float(m['typed_total'])):.2f} ≠ total de la facture {abs(float(m['total'])):.2f}"))
-    if all(t in taxes and taxes[t].get("pct", True) and not taxes[t].get("incl") for l in billed for t in l["tax_ids"]) and billed:
-        calc = abs(sum(l["subtotal"] * (_rate(l["tax_ids"], taxes) or 0.0) / 100 for l in billed))
+    if all(t in taxes and taxes[t].get("pct", True) and not taxes[t].get("incl") and taxes[t].get("net", 1.0) is not None for l in billed for t in l["tax_ids"]) and billed:
+        # taux EFFECTIF : une taxe d'autoliquidation (« 21% EU M ») ajoute puis retire la TVA, son effet net est nul
+        calc = abs(sum(l["subtotal"] * sum(taxes[t]["rate"] * taxes[t].get("net", 1.0) for t in l["tax_ids"]) / 100 for l in billed))
         if abs(calc - abs(float(m["tax"]))) > 0.02 * len(billed) + 0.02:
             out.append(_issue(m, "total_mismatch", f"TVA recalculée d'après les taux {calc:.2f} ≠ TVA de la facture {abs(float(m['tax'])):.2f}"))
     return out

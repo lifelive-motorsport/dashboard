@@ -1114,10 +1114,22 @@ class OdooProvider:
                 lines.setdefault(l["move_id"][0], []).append(l)
         tax_ids = sorted({t for ls in lines.values() for l in ls for t in l["tax_ids"]})
         taxes: dict[int, dict] = {}
-        tfl = ["name", "amount", "amount_type", "price_include"] + [f for f in ("country_id", "tax_scope") if f in tfields]
+        tfl = ["name", "amount", "amount_type", "price_include", "invoice_repartition_line_ids"] + [f for f in ("country_id", "tax_scope") if f in tfields]
         for k in range(0, len(tax_ids), 400):
             for t in self._call("account.tax", "read", ids=tax_ids[k:k + 400], fields=tfl, context={"active_test": False}):
                 taxes[t["id"]] = t
+        net: dict[int, float | None] = {}       # effet net de chaque taxe d'après ses lignes de répartition (autoliquidation : +21 % puis −21 % = 0)
+        try:
+            rep_ids = sorted({r for t in taxes.values() for r in (t.get("invoice_repartition_line_ids") or [])})
+            reps: dict[int, dict] = {}
+            for k in range(0, len(rep_ids), 400):
+                for r in self._call("account.tax.repartition.line", "read", ids=rep_ids[k:k + 400], fields=["factor_percent", "repartition_type"]):
+                    reps[r["id"]] = r
+            for tid, t in taxes.items():
+                ls = [reps[r] for r in t.get("invoice_repartition_line_ids") or [] if r in reps and reps[r]["repartition_type"] == "tax"]
+                net[tid] = sum(float(r["factor_percent"] or 0.0) for r in ls) / 100 if ls else 1.0
+        except Exception:
+            net = {tid: None for tid in taxes}                # inconnu : le recalcul de la TVA est alors ignoré
         country_ids = sorted({t["country_id"][0] for t in taxes.values() if t.get("country_id")})
         partner_ids = sorted({(m["commercial_partner_id"] or m["partner_id"] or [0])[0] for m in moves_raw} - {0})
         partners: dict[int, dict] = {}
@@ -1157,7 +1169,7 @@ class OdooProvider:
                 hist, last_err = {}, str(e)[:160]
         if last_err:
             notes.append(f"historique par tiers indisponible (règle « compte inhabituel pour ce tiers » ignorée) : {last_err}")
-        norm_taxes = {tid: {"name": t["name"], "rate": float(t["amount"] or 0.0) if t["amount_type"] == "percent" else 0.0, "pct": t["amount_type"] == "percent", "incl": bool(t.get("price_include")),
+        norm_taxes = {tid: {"name": t["name"], "rate": float(t["amount"] or 0.0) if t["amount_type"] == "percent" else 0.0, "pct": t["amount_type"] == "percent", "incl": bool(t.get("price_include")), "net": net.get(tid),
                             "country": code.get((t.get("country_id") or [0])[0]) or None,
                             "scope": {"service": "service", "consu": "goods"}.get(t.get("tax_scope") or "")} for tid, t in taxes.items()}
         out = []

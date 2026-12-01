@@ -166,3 +166,16 @@ def test_deducted_deposit_line_is_not_a_total_mismatch():
                    lines=[{"id": 1, "code": "700010", "account": "CA", "subtotal": 34100.0, "tax_ids": [1], "name": "a", "kind": None},
                           {"id": 2, "code": "700010", "account": "CA", "subtotal": -20460.0, "tax_ids": [1], "name": "acompte", "kind": None}])
     assert controls.check_invoice(with_vat, TAXES, {}, "BE") == []
+
+
+def test_reverse_charge_tax_has_no_net_vat():
+    # facture Shirtbox (Luxembourg) : « 21% EU M » = autoliquidation, TVA nette 0 sur 106 €
+    taxes = {5: {"name": "21% EU M", "rate": 21.0, "pct": True, "incl": False, "net": 0.0, "country": "BE", "scope": None}}
+    m = inv(partner_country="LU", untaxed=106.0, tax=0.0, total=106.0,
+            lines=[{"id": 1, "code": "602040", "account": "FRAIS Historic Racing", "subtotal": 75.0, "tax_ids": [5], "name": "x", "kind": None},
+                   {"id": 2, "code": "602020", "account": "FRAIS Modern Rally", "subtotal": 31.0, "tax_ids": [5], "name": "y", "kind": None}])
+    assert controls.check_invoice(m, taxes, {}, "BE") == []
+    wrong = dict(m, tax=22.26, total=128.26)                                         # TVA réellement facturée alors que la taxe l'annule
+    assert [i["rule"] for i in controls.check_invoice(wrong, taxes, {}, "BE")] == ["total_mismatch"]
+    unknown = {5: dict(taxes[5], net=None)}
+    assert controls.check_invoice(m, unknown, {}, "BE") == []                       # effet net inconnu : on ne recalcule pas

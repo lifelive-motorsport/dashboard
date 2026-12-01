@@ -223,7 +223,7 @@ def test_goods_and_services_may_have_different_vat_rates():
                    {"id": 2, "code": "623003", "account": "Chèques repas", "subtotal": 672.0, "tax_ids": [2], "name": "Valeur faciale", "kind": None}])
     rules = lambda mv: {i["rule"] for i in controls.check_invoice(mv, taxes, {}, "BE")}
     assert "vat_mixed" not in rules(m)
-    two_services = dict(m, lines=[m["lines"][0], dict(m["lines"][1], tax_ids=[3])])
+    two_services = dict(m, lines=[m["lines"][0], dict(m["lines"][1], tax_ids=[3], code="612040", account="Frais administratifs")])
     assert "vat_mixed" in rules(two_services)                                       # deux taux différents sur des services : signalé
 
 
@@ -247,3 +247,14 @@ def test_transport_product_with_goods_vat_is_flagged():
     assert "vat_scope" in rules(facture("[920001] Transport", 7))                      # transport en TVA M : signalé
     assert "vat_scope" not in rules(facture("[920001] Transport", 8))                  # TVA S : correct
     assert "vat_scope" not in rules(facture("Various (XC Parts)", 7, "Transport for the anti roll bar"))   # produit générique : seule la description parle de transport, on ne signale pas
+
+
+def test_different_rates_on_different_accounts_are_normal():
+    # facture Deroanne : eau (623005, 6 %) et papier (612020, 21 %) : comptes différents, taux différents = normal
+    taxes = {1: TAXES[1], 3: TAXES[3]}
+    m = inv(untaxed=309.8, tax=28.85, total=338.65,
+            lines=[{"id": 1, "code": "623005", "account": "Frais de cantine", "subtotal": 241.44, "tax_ids": [3], "name": "Eau", "kind": None},
+                   {"id": 2, "code": "612020", "account": "Fournitures de bureau", "subtotal": 68.36, "tax_ids": [1], "name": "Papier", "kind": None}])
+    assert "vat_mixed" not in {i["rule"] for i in controls.check_invoice(m, taxes, {}, "BE")}
+    same = dict(m, lines=[m["lines"][0], dict(m["lines"][1], code="623005")])
+    assert "vat_mixed" in {i["rule"] for i in controls.check_invoice(same, taxes, {}, "BE")}        # même compte, deux taux : signalé

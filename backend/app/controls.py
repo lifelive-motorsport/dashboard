@@ -22,7 +22,7 @@ RULES = {
     "old_account": "Compte comptable « OLD » utilisé",
     "unusual_class": "Compte d'une classe inhabituelle pour ce type de facture",
     "unusual_partner": "Compte inhabituel pour ce tiers",
-    "vat_mixed": "Taux de TVA différents (ou absents) sur la même facture",
+    "vat_mixed": "Taux de TVA différents (ou absents) sur le même compte de la même facture",
     "vat_scope": "TVA « services » sur une marchandise (ou l'inverse)",
     "vat_country": "TVA d'un pays qui ne correspond ni à l'émetteur ni au destinataire",
     "total_mismatch": "Totaux de la facture qui ne correspondent pas",
@@ -171,11 +171,11 @@ def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | No
         if (l.get("subtotal") or 0.0) < 0:
             continue                    # réduction, remise, acompte déduit : ligne négative, suit son propre taux (hors contrôle « taux différents »)
         sc = next((taxes[t].get("scope") for t in l["tax_ids"] if t in taxes and taxes[t].get("scope")), None)
-        by_scope.setdefault(sc, {}).setdefault(_rate(l["tax_ids"], taxes), []).append(l)
-    for sc, rates in by_scope.items():      # les taux ne se comparent qu'entre lignes de même nature : marchandises (« 0% M ») et services (« 21% S ») sur une même facture sont normaux
+        by_scope.setdefault((sc, l.get("code")), {}).setdefault(_rate(l["tax_ids"], taxes), []).append(l)
+    for (sc, _code), rates in by_scope.items():      # les taux ne se comparent qu'entre lignes de même nature ET de même compte : eau à 6 % et papier à 21 % (comptes différents), marchandises M et services S sont normaux
         if len(rates) > 1:
             txt = " · ".join(f"{'sans TVA' if r is None else f'{r:g} %'} ({len(ls)} ligne{'s' if len(ls) > 1 else ''})" for r, ls in sorted(rates.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)))
-            out.append(_issue(m, "vat_mixed", f"Taux différents sur des lignes de même nature{'' if sc is None else ' (' + ('services' if sc == 'service' else 'marchandises') + ')'} : {txt}"))
+            out.append(_issue(m, "vat_mixed", f"Taux différents sur des lignes du même compte {_code}{'' if sc is None else ' (' + ('services' if sc == 'service' else 'marchandises') + ')'} : {txt}"))
             break
     for l in billed:
         for tid in l["tax_ids"]:

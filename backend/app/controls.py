@@ -188,13 +188,13 @@ def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | No
     gap = abs(float(m["untaxed"]) + float(m["tax"]) - float(m["total"]))
     if gap > 0.02:
         out.append(_issue(m, "total_mismatch", f"HT {m['untaxed']:.2f} + TVA {m['tax']:.2f} ≠ total {m['total']:.2f} (écart {gap:.2f})"))
-    sub = sum(abs(l.get("subtotal") or 0.0) for l in lines)
+    sub = abs(sum(l.get("subtotal") or 0.0 for l in lines))                 # montants SIGNÉS : un acompte déduit est une ligne négative
     if abs(sub - abs(float(m["untaxed"]))) > 0.05 + 0.01 * len(lines):
         out.append(_issue(m, "total_mismatch", f"Somme des lignes {sub:.2f} ≠ total hors TVA {abs(float(m['untaxed'])):.2f}"))
     if m.get("typed_total") and abs(abs(float(m["typed_total"])) - abs(float(m["total"]))) > 0.02:
         out.append(_issue(m, "total_mismatch", f"Total saisi à la main {abs(float(m['typed_total'])):.2f} ≠ total de la facture {abs(float(m['total'])):.2f}"))
     if all(t in taxes and taxes[t].get("pct", True) and not taxes[t].get("incl") for l in billed for t in l["tax_ids"]) and billed:
-        calc = sum(abs(l["subtotal"]) * (_rate(l["tax_ids"], taxes) or 0.0) / 100 for l in billed)
+        calc = abs(sum(l["subtotal"] * (_rate(l["tax_ids"], taxes) or 0.0) / 100 for l in billed))
         if abs(calc - abs(float(m["tax"]))) > 0.02 * len(billed) + 0.02:
             out.append(_issue(m, "total_mismatch", f"TVA recalculée d'après les taux {calc:.2f} ≠ TVA de la facture {abs(float(m['tax'])):.2f}"))
     return out

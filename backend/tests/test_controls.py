@@ -153,3 +153,16 @@ def test_failing_scan_does_not_resolve_its_findings(monkeypatch):
     p.ok = False
     r = controls.run(p, date(2026, 11, 30))
     assert r["errors"] and len(controls.findings("open")) == 1                       # l'anomalie reste ouverte : le contrôle était en panne
+
+
+def test_deducted_deposit_line_is_not_a_total_mismatch():
+    # facture INV/2026/01522 : 34 100 € - acompte 20 460 € = 13 640 €, TVA 0 %
+    taxes = {9: {"name": "0% EX", "rate": 0.0, "pct": True, "incl": False, "country": "BE", "scope": None}}
+    m = inv(type="out_invoice", untaxed=13640.0, tax=0.0, total=13640.0,
+            lines=[{"id": 1, "code": "700010", "account": "CA XC Manufacturer", "subtotal": 34100.0, "tax_ids": [9], "name": "TN11", "kind": None},
+                   {"id": 2, "code": "700010", "account": "CA XC Manufacturer", "subtotal": -20460.0, "tax_ids": [9], "name": "Acompte", "kind": None}])
+    assert controls.check_invoice(m, taxes, {}, "BE") == []
+    with_vat = inv(type="out_invoice", untaxed=13640.0, tax=2864.4, total=16504.4,
+                   lines=[{"id": 1, "code": "700010", "account": "CA", "subtotal": 34100.0, "tax_ids": [1], "name": "a", "kind": None},
+                          {"id": 2, "code": "700010", "account": "CA", "subtotal": -20460.0, "tax_ids": [1], "name": "acompte", "kind": None}])
+    assert controls.check_invoice(with_vat, TAXES, {}, "BE") == []

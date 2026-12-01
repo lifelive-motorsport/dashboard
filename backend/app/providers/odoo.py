@@ -1178,7 +1178,7 @@ class OdooProvider:
             notes.append(f"historique par tiers indisponible (règle « compte inhabituel pour ce tiers » ignorée) : {last_err}")
         norm_taxes = {tid: {"name": t["name"], "rate": float(t["amount"] or 0.0) if t["amount_type"] == "percent" else 0.0, "pct": t["amount_type"] == "percent", "incl": bool(t.get("price_include")), "net": net.get(tid),
                             "country": code.get((t.get("country_id") or [0])[0]) or None,
-                            "scope": {"service": "service", "consu": "goods"}.get(t.get("tax_scope") or "")} for tid, t in taxes.items()}
+                            "scope": {"service": "service", "consu": "goods"}.get(t.get("tax_scope") or "") or self._scope_from_name(t["name"])} for tid, t in taxes.items()}
         out = []
         for m in moves_raw:
             pid = (m["commercial_partner_id"] or m["partner_id"] or [0, ""])[0]
@@ -1192,6 +1192,12 @@ class OdooProvider:
                         "partner_country": code.get((p.get("country_id") or [0])[0]) or None, "partner_vat": p.get("vat") or "", "untaxed": float(m["amount_untaxed"] or 0.0),
                         "tax": float(m["amount_tax"] or 0.0), "total": float(m["amount_total"] or 0.0), "typed_total": float(m.get("quick_edit_total_amount") or 0.0), "lines": ls})
         return {"notes": notes, "moves": out, "taxes": norm_taxes, "history": hist, "company_country": code.get(((comp or [{}])[0].get("country_id") or [0])[0]) or None}
+
+    @staticmethod
+    def _scope_from_name(name: str) -> str | None:
+        """Nature d'une taxe belge d'après son suffixe quand `tax_scope` n'est pas renseigné : « 21% S » = services, « 21% G » / « 0% M » = marchandises."""
+        m = re.search(r"\b([SGM])\s*$", (name or "").strip())
+        return None if not m else "service" if m.group(1) == "S" else "goods"
 
     @staticmethod
     def _root_name(plan: dict, plans: list[dict]) -> str:

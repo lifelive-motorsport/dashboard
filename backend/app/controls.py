@@ -166,15 +166,17 @@ def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | No
             out.append(_issue(m, "unusual_partner", f"Compte {l['code']} {l['account']} ; ce tiers est habituellement sur {top} ({hist[top]} fois sur {htot})", l))
     # 2. TVA : taux différents, nature du produit, pays
     billed = [l for l in lines if abs(l.get("subtotal") or 0.0) > 0.004]
-    rates = {}
+    by_scope: dict = {}
     for l in billed:
         if (l.get("subtotal") or 0.0) < 0:
             continue                    # réduction, remise, acompte déduit : ligne négative, suit son propre taux (hors contrôle « taux différents »)
-        r = _rate(l["tax_ids"], taxes)
-        rates.setdefault(r, []).append(l)
-    if len(rates) > 1:
-        txt = " · ".join(f"{'sans TVA' if r is None else f'{r:g} %'} ({len(ls)} ligne{'s' if len(ls) > 1 else ''})" for r, ls in sorted(rates.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)))
-        out.append(_issue(m, "vat_mixed", f"Taux différents sur la même facture : {txt}"))
+        sc = next((taxes[t].get("scope") for t in l["tax_ids"] if t in taxes and taxes[t].get("scope")), None)
+        by_scope.setdefault(sc, {}).setdefault(_rate(l["tax_ids"], taxes), []).append(l)
+    for sc, rates in by_scope.items():      # les taux ne se comparent qu'entre lignes de même nature : marchandises (« 0% M ») et services (« 21% S ») sur une même facture sont normaux
+        if len(rates) > 1:
+            txt = " · ".join(f"{'sans TVA' if r is None else f'{r:g} %'} ({len(ls)} ligne{'s' if len(ls) > 1 else ''})" for r, ls in sorted(rates.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)))
+            out.append(_issue(m, "vat_mixed", f"Taux différents sur des lignes de même nature{'' if sc is None else ' (' + ('services' if sc == 'service' else 'marchandises') + ')'} : {txt}"))
+            break
     for l in billed:
         for tid in l["tax_ids"]:
             t = taxes.get(tid)

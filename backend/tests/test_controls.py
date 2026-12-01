@@ -193,7 +193,7 @@ def test_transport_line_with_service_vat_is_normal():
 
 def test_negative_discount_line_is_ignored_by_mixed_rate_rule():
     # facture Worldline : 94,94 € à 21 % et une réduction de -6,63 € à 0 %
-    taxes = {1: TAXES[1], 5: {"name": "0% S", "rate": 0.0, "pct": True, "incl": False, "net": 1.0, "country": "BE", "scope": None}}
+    taxes = {1: TAXES[1], 5: {"name": "0% G", "rate": 0.0, "pct": True, "incl": False, "net": 1.0, "country": "BE", "scope": "goods"}}
     m = inv(untaxed=88.31, tax=19.94, total=108.25,
             lines=[{"id": 1, "code": "602012", "account": "FRAIS XC", "subtotal": 94.94, "tax_ids": [1], "name": "Formule", "kind": None},
                    {"id": 2, "code": "602012", "account": "FRAIS XC", "subtotal": -6.63, "tax_ids": [5], "name": "Réduction", "kind": None}])
@@ -211,3 +211,17 @@ def test_general_expenses_journal_may_use_any_class_but_needs_analytic():
     assert controls.check_invoice(ok, {}, {}, "BE") == []
     in_normal_journal = inv(journal="Purchase journal", untaxed=13764.10, tax=0.0, total=13764.10, lines=[dict(line, analytic=True)])
     assert [i["rule"] for i in controls.check_invoice(in_normal_journal, {}, {}, "BE")] == ["unusual_class"]
+
+
+def test_goods_and_services_may_have_different_vat_rates():
+    # facture Edenred : chèques repas (marchandise, « 0% M ») et frais de gestion (service, « 21% S »)
+    taxes = {1: {"name": "21% S", "rate": 21.0, "pct": True, "incl": False, "net": 1.0, "country": "BE", "scope": "service"},
+             2: {"name": "0% M", "rate": 0.0, "pct": True, "incl": False, "net": 1.0, "country": "BE", "scope": "goods"},
+             3: {"name": "6% S", "rate": 6.0, "pct": True, "incl": False, "net": 1.0, "country": "BE", "scope": "service"}}
+    m = inv(untaxed=724.66, tax=11.06, total=735.72,
+            lines=[{"id": 1, "code": "612040", "account": "Frais administratifs", "subtotal": 52.66, "tax_ids": [1], "name": "Manual", "kind": None},
+                   {"id": 2, "code": "623003", "account": "Chèques repas", "subtotal": 672.0, "tax_ids": [2], "name": "Valeur faciale", "kind": None}])
+    rules = lambda mv: {i["rule"] for i in controls.check_invoice(mv, taxes, {}, "BE")}
+    assert "vat_mixed" not in rules(m)
+    two_services = dict(m, lines=[m["lines"][0], dict(m["lines"][1], tax_ids=[3])])
+    assert "vat_mixed" in rules(two_services)                                       # deux taux différents sur des services : signalé

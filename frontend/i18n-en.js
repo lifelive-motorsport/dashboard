@@ -2288,3 +2288,7 @@ Object.assign(EN_T, {
   'Totaux de la facture qui ne correspondent pas': 'Invoice totals that do not match',
   'Contrôle de la saisie dans Odoo (lecture seule) : chaque nuit, les factures (clients et fournisseurs) et les lignes analytiques depuis le': 'Odoo entry check (read-only): every night, invoices (customer and vendor) and analytic lines since',
 });
+
+Object.assign(EN_T, {
+  'Ligne de facture sans aucune imputation analytique': 'Invoice line with no analytic allocation at all',
+});

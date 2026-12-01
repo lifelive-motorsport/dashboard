@@ -18,6 +18,7 @@ RULES = {
     "account_bu": "Le compte comptable et l'axe BU ne désignent pas la même BU",
     "vehicle_bu": "Le véhicule est d'une autre BU que la ligne (compte ou axe BU)",
     "missing_bu": "Aucune BU analytique sur la ligne",
+    "missing_analytic": "Ligne de facture sans aucune imputation analytique",
     "old_account": "Compte comptable « OLD » utilisé",
     "unusual_class": "Compte d'une classe inhabituelle pour ce type de facture",
     "unusual_partner": "Compte inhabituel pour ce tiers",
@@ -27,6 +28,7 @@ RULES = {
     "total_mismatch": "Totaux de la facture qui ne correspondent pas",
 }
 ANALYTIC_RULES = {"account_bu", "vehicle_bu", "missing_bu"}
+_FREE_JOURNAL = re.compile(settings.CONTROL_FREE_JOURNALS, re.I) if settings.CONTROL_FREE_JOURNALS else re.compile(r"(?!x)x")
 _SERVICEISH = re.compile(settings.CONTROL_SERVICE_WORDS, re.I) if settings.CONTROL_SERVICE_WORDS else re.compile(r"(?!x)x")      # produits de service même s'ils sont typés « marchandise » dans Odoo
 EU = {"AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"}
 REAL_BU = {"XC", "MODERN_RALLY", "HISTORIC_RALLY", "HISTORIC_RACING"}
@@ -153,8 +155,12 @@ def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | No
         if bumod.is_old(l["account"]):
             out.append(_issue(m, "old_account", f"Compte {l['code']} {l['account']} : ancien compte, à ne plus utiliser", l))
             continue
+        if l.get("analytic") is False and abs(l.get("subtotal") or 0.0) > 0.004:
+            out.append(_issue(m, "missing_analytic", f"Compte {l['code']} {l['account']} ({l.get('subtotal', 0.0):.2f} €) sans aucune imputation analytique (BU, centre de coût…)", l))
         allowed = {"7"} if out_inv else {"2", "3", "6"}
-        if l["code"][:1] and l["code"][:1] not in allowed:
+        if _FREE_JOURNAL.search(m.get("journal") or ""):
+            pass                                                     # journaux de frais généraux, d'investissements… : toutes les classes de compte sont normales
+        elif l["code"][:1] and l["code"][:1] not in allowed:
             out.append(_issue(m, "unusual_class", f"Compte {l['code']} {l['account']} sur une facture {'client' if out_inv else 'fournisseur'} (classes attendues : {', '.join(sorted(allowed))})", l))
         elif top and htot >= 5 and hist[top] / htot >= 0.8 and l["code"] != top and hist.get(l["code"], 0) <= 1:
             out.append(_issue(m, "unusual_partner", f"Compte {l['code']} {l['account']} ; ce tiers est habituellement sur {top} ({hist[top]} fois sur {htot})", l))

@@ -122,3 +122,4 @@ SCHEDULER_LOCATION = os.getenv("SCHEDULER_LOCATION", "europe-west1")      # rég
 CONTROL_DAYS = int(os.getenv("CONTROL_DAYS", "0"))                  # 0 = depuis le 1er janvier (au moins 30 jours) ; sinon nombre de jours relus
 CONTROL_RECIPIENTS = _list("CONTROL_RECIPIENTS")
 CONTROL_SERVICE_WORDS = os.getenv("CONTROL_SERVICE_WORDS", r"transport|freight|fret|shipping|livraison|delivery|\bport\b|carriage")     # lignes jamais comparées « marchandise / service » (insensible à la casse)
+CONTROL_FREE_JOURNALS = os.getenv("CONTROL_FREE_JOURNALS", r"general expenses|exceptional|investments?|non.operating|frais g[ée]n[ée]raux")      # journaux où la classe du compte n'est pas contrôlée

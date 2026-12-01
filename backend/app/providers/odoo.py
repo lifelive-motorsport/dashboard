@@ -1097,7 +1097,7 @@ class OdooProvider:
         types = ["in_invoice", "in_refund", "out_invoice", "out_refund"]
         mfields = set(self._call("account.move", "fields_get", attributes=["type"]))
         tfields = set(self._call("account.tax", "fields_get", attributes=["type"]))
-        base = ["name", "move_type", "date", "partner_id", "commercial_partner_id", "amount_untaxed", "amount_tax", "amount_total"]
+        base = ["name", "move_type", "date", "partner_id", "commercial_partner_id", "amount_untaxed", "amount_tax", "amount_total", "journal_id"]
         moves_raw, offset = [], 0
         while True:
             chunk = self._call("account.move", "search_read", domain=[("state", "=", "posted"), ("move_type", "in", types), ("date", ">=", d_from.isoformat()), ("date", "<=", d_to.isoformat())],
@@ -1110,7 +1110,7 @@ class OdooProvider:
         lines: dict[int, list[dict]] = {}
         for k in range(0, len(ids), 400):
             for l in self._call("account.move.line", "search_read", domain=[("move_id", "in", ids[k:k + 400]), ("display_type", "=", "product")],
-                                fields=["move_id", "account_id", "tax_ids", "price_subtotal", "product_id", "name"]):
+                                fields=["move_id", "account_id", "tax_ids", "price_subtotal", "product_id", "name", "analytic_distribution"]):
                 lines.setdefault(l["move_id"][0], []).append(l)
         tax_ids = sorted({t for ls in lines.values() for l in ls for t in l["tax_ids"]})
         taxes: dict[int, dict] = {}
@@ -1187,8 +1187,8 @@ class OdooProvider:
             for l in lines.get(m["id"], []):
                 c, an = self._code_name((l["account_id"] or [0, ""])[1])
                 ls.append({"id": l["id"], "code": c or "", "account": an, "subtotal": float(l["price_subtotal"] or 0.0), "tax_ids": list(l["tax_ids"]), "name": l.get("name") or "",
-                           "kind": kind.get((l.get("product_id") or [0])[0]) or None, "pname": pname.get((l.get("product_id") or [0])[0], "")})
-            out.append({"id": m["id"], "name": m["name"], "type": m["move_type"], "date": str(m["date"]), "partner": (m["partner_id"] or [0, ""])[1], "partner_id": pid,
+                           "analytic": bool(l.get("analytic_distribution")), "kind": kind.get((l.get("product_id") or [0])[0]) or None, "pname": pname.get((l.get("product_id") or [0])[0], "")})
+            out.append({"id": m["id"], "name": m["name"], "journal": (m.get("journal_id") or [0, ""])[1], "type": m["move_type"], "date": str(m["date"]), "partner": (m["partner_id"] or [0, ""])[1], "partner_id": pid,
                         "partner_country": code.get((p.get("country_id") or [0])[0]) or None, "partner_vat": p.get("vat") or "", "untaxed": float(m["amount_untaxed"] or 0.0),
                         "tax": float(m["amount_tax"] or 0.0), "total": float(m["amount_total"] or 0.0), "typed_total": float(m.get("quick_edit_total_amount") or 0.0), "lines": ls})
         return {"notes": notes, "moves": out, "taxes": norm_taxes, "history": hist, "company_country": code.get(((comp or [{}])[0].get("country_id") or [0])[0]) or None}

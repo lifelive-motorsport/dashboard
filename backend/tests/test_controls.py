@@ -200,3 +200,14 @@ def test_negative_discount_line_is_ignored_by_mixed_rate_rule():
     assert "vat_mixed" not in {i["rule"] for i in controls.check_invoice(m, taxes, {}, "BE")}
     two_positive = dict(m, lines=[dict(m["lines"][0]), dict(m["lines"][1], subtotal=6.63)])
     assert "vat_mixed" in {i["rule"] for i in controls.check_invoice(two_positive, taxes, {}, "BE")}      # deux lignes positives à des taux différents : toujours signalé
+
+
+def test_general_expenses_journal_may_use_any_class_but_needs_analytic():
+    # facture ONSS GE/2026/11/0003 : compte 454, journal « Purchase journal General Expenses », aucune imputation analytique
+    line = {"id": 1, "code": "45400000", "account": "OFFICE NAT. DE LA SECURITE SOC.", "subtotal": 13764.10, "tax_ids": [], "name": "Provisions", "kind": None, "analytic": False}
+    m = inv(journal="Purchase journal General Expenses", untaxed=13764.10, tax=0.0, total=13764.10, lines=[line])
+    assert [i["rule"] for i in controls.check_invoice(m, {}, {}, "BE")] == ["missing_analytic"]         # plus de « classe inhabituelle », mais le manque d'analytique est signalé
+    ok = inv(journal="Purchase journal General Expenses", untaxed=13764.10, tax=0.0, total=13764.10, lines=[dict(line, analytic=True)])
+    assert controls.check_invoice(ok, {}, {}, "BE") == []
+    in_normal_journal = inv(journal="Purchase journal", untaxed=13764.10, tax=0.0, total=13764.10, lines=[dict(line, analytic=True)])
+    assert [i["rule"] for i in controls.check_invoice(in_normal_journal, {}, {}, "BE")] == ["unusual_class"]

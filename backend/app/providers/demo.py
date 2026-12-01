@@ -98,7 +98,7 @@ class DemoProvider:
                  3: {"name": "0% EU", "rate": 0.0, "pct": True, "incl": False, "country": "BE", "scope": None}}
         def line(i, code, account, sub, tax, kind=None):
             return {"id": i, "code": code, "account": account, "subtotal": sub, "tax_ids": [tax], "name": "Article", "kind": kind}
-        moves = [{"id": 601, "name": "FACTU/DEMO/0201", "type": "in_invoice", "date": d, "partner": "Fournisseur démo", "partner_id": 1, "partner_country": "BE", "partner_vat": "", "untaxed": 100.0, "tax": 21.0,
+        moves = [{"id": 601, "name": "FACTU/DEMO/0201", "type": "in_invoice", "date": d, "partner": "Fournisseur démo", "partner_id": 1, "partner_country": "BE", "partner_vat": "", "untaxed": 100.0, "tax": 21.0, "journal": "Purchase journal",
                   "total": 121.0, "typed_total": 0.0, "lines": [line(1, "602099", "old - FRAIS divers", 100.0, 1, "goods")]},
                  {"id": 602, "name": "INV/DEMO/0301", "type": "out_invoice", "date": d, "partner": "Industrias Lahoz SL", "partner_id": 2, "partner_country": "ES", "partner_vat": "ESB25515198", "untaxed": 290.0,
                   "tax": 60.9, "total": 350.9, "typed_total": 0.0, "lines": [line(2, "700013", "CA XC Goldspeed EAX", 290.0, 1, "goods")]},

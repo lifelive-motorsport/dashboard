@@ -28,6 +28,7 @@ RULES = {
     "total_mismatch": "Totaux de la facture qui ne correspondent pas",
 }
 ANALYTIC_RULES = {"account_bu", "vehicle_bu", "missing_bu"}
+_VAT_FREE_PARTNER = re.compile(settings.CONTROL_VAT_FREE_PARTNERS, re.I) if settings.CONTROL_VAT_FREE_PARTNERS else re.compile(r"(?!x)x")
 _FREE_JOURNAL = re.compile(settings.CONTROL_FREE_JOURNALS, re.I) if settings.CONTROL_FREE_JOURNALS else re.compile(r"(?!x)x")
 _SERVICEISH = re.compile(settings.CONTROL_SERVICE_WORDS, re.I) if settings.CONTROL_SERVICE_WORDS else re.compile(r"(?!x)x")      # produits de service même s'ils sont typés « marchandise » dans Odoo
 EU = {"AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"}
@@ -172,7 +173,13 @@ def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | No
             continue                    # réduction, remise, acompte déduit : ligne négative, suit son propre taux (hors contrôle « taux différents »)
         sc = next((taxes[t].get("scope") for t in l["tax_ids"] if t in taxes and taxes[t].get("scope")), None)
         by_scope.setdefault((sc, l.get("code")), {}).setdefault(_rate(l["tax_ids"], taxes), []).append(l)
-    for (sc, _code), rates in by_scope.items():      # les taux ne se comparent qu'entre lignes de même nature ET de même compte : eau à 6 % et papier à 21 % (comptes différents), marchandises M et services S sont normaux
+    multi_country = _VAT_FREE_PARTNER.search(m.get("partner") or "")      # émetteurs de cartes carburant (DKV…) : la TVA suit le pays du plein, donc taux et pays de taxe multiples sont normaux
+    for (sc, _code), rates in by_scope.items():
+        if multi_country:
+            break
+        tc = {taxes[t].get("country") for ls in rates.values() for l in ls for t in l["tax_ids"] if t in taxes} - {None}
+        if len(tc) > 1:
+            continue                      # taxes de plusieurs pays sur le même compte : TVA du pays de la dépense, normal      # les taux ne se comparent qu'entre lignes de même nature ET de même compte : eau à 6 % et papier à 21 % (comptes différents), marchandises M et services S sont normaux
         if len(rates) > 1:
             txt = " · ".join(f"{'sans TVA' if r is None else f'{r:g} %'} ({len(ls)} ligne{'s' if len(ls) > 1 else ''})" for r, ls in sorted(rates.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)))
             out.append(_issue(m, "vat_mixed", f"Taux différents sur des lignes du même compte {_code}{'' if sc is None else ' (' + ('services' if sc == 'service' else 'marchandises') + ')'} : {txt}"))
@@ -193,7 +200,7 @@ def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | No
     used = {tid for l in billed for tid in l["tax_ids"]}
     for tid in sorted(used):
         t = taxes.get(tid)
-        if not t or not t.get("country") or not t.get("rate"):
+        if not t or not t.get("country") or not t.get("rate") or multi_country:
             continue
         tc = t["country"].upper()
         if pc and cc and tc not in {pc, cc}:

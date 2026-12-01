@@ -258,3 +258,16 @@ def test_different_rates_on_different_accounts_are_normal():
     assert "vat_mixed" not in {i["rule"] for i in controls.check_invoice(m, taxes, {}, "BE")}
     same = dict(m, lines=[m["lines"][0], dict(m["lines"][1], code="623005")])
     assert "vat_mixed" in {i["rule"] for i in controls.check_invoice(same, taxes, {}, "BE")}        # même compte, deux taux : signalé
+
+
+def test_fuel_card_issuer_has_vat_of_several_countries():
+    # facture DKV : plein dans plusieurs pays, TVA 17 / 20 / 21 / 22 % sur le même compte
+    taxes = {1: {"name": "17% LU", "rate": 17.0, "pct": True, "incl": False, "net": 1.0, "country": "LU", "scope": None},
+             2: {"name": "20% FR", "rate": 20.0, "pct": True, "incl": False, "net": 1.0, "country": "FR", "scope": None},
+             3: {"name": "21% BE", "rate": 21.0, "pct": True, "incl": False, "net": 1.0, "country": "BE", "scope": None}}
+    lines = [{"id": i, "code": "615000", "account": "Carburant", "subtotal": 100.0, "tax_ids": [i], "name": "plein", "kind": None} for i in (1, 2, 3)]
+    m = inv(partner="DKV Euro Service GmbH + Co. KG", partner_country="DE", untaxed=300.0, tax=58.0, total=358.0, lines=lines)
+    rules = lambda mv: {i["rule"] for i in controls.check_invoice(mv, taxes, {}, "BE")}
+    assert "vat_mixed" not in rules(m) and "vat_country" not in rules(m)
+    other = dict(m, partner="Fournisseur quelconque")                                   # même facture chez un autre fournisseur, mais taxes de pays différents sur un même compte : normal aussi
+    assert "vat_mixed" not in rules(other)

@@ -143,6 +143,11 @@ def _rate(tax_ids: list[int], taxes: dict) -> float | None:
     return sum(t["rate"] for t in ts if t.get("pct", True)) if ts else None
 
 
+def _family(code: str) -> tuple[str, str]:
+    """(classe, suffixe BU / ligne d'activité) d'un compte à 6 chiffres : 602040 et 603040 sont de la même famille (frais et sous-traitance de la même BU) ; sinon le code entier."""
+    return (code[:1], code[-3:]) if len(code) == 6 else (code, "")
+
+
 def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | None) -> list[dict]:
     """Anomalies d'une facture normalisée {id, name, type, date, partner, partner_id, partner_country, partner_vat, untaxed, tax, total, typed_total, lines: [...]}."""
     out = []
@@ -163,7 +168,7 @@ def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | No
             pass                                                     # journaux de frais généraux, d'investissements… : toutes les classes de compte sont normales
         elif l["code"][:1] and l["code"][:1] not in allowed:
             out.append(_issue(m, "unusual_class", f"Compte {l['code']} {l['account']} sur une facture {'client' if out_inv else 'fournisseur'} (classes attendues : {', '.join(sorted(allowed))})", l))
-        elif not out_inv and top and htot >= 5 and hist[top] / htot >= 0.8 and l["code"] != top and len(l["code"]) == len(top) and hist.get(l["code"], 0) <= 1:
+        elif not out_inv and top and htot >= 5 and hist[top] / htot >= 0.8 and _family(l["code"]) != _family(top) and len(l["code"]) == len(top) and hist.get(l["code"], 0) <= 1:
             # factures FOURNISSEURS seulement (un client achète des produits de plusieurs lignes d'activité) et codes de même longueur (plan comptable actuel)
             out.append(_issue(m, "unusual_partner", f"Compte {l['code']} {l['account']} ; ce tiers est habituellement sur {top} ({hist[top]} fois sur {htot})", l))
     # 2. TVA : taux différents, nature du produit, pays

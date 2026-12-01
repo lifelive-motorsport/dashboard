@@ -279,3 +279,13 @@ def test_unusual_partner_rule_is_for_suppliers_on_the_current_chart_only():
     sale = inv(type="out_invoice", lines=[{"id": 10, "code": "700013", "account": "CA XC Goldspeed EAX", "subtotal": 100.0, "tax_ids": [1], "name": "x", "kind": None}])
     assert "unusual_partner" not in {i["rule"] for i in controls.check_invoice(sale, TAXES, {7: {"70010000": 6, "700010": 1}}, "BE")}   # client : jamais (et ancien plan à 8 chiffres)
     assert "unusual_partner" not in {i["rule"] for i in controls.check_invoice(inv(), TAXES, {7: {"60402000": 9}}, "BE")}               # ancien code à 8 chiffres : ignoré
+
+
+def test_unusual_partner_ignores_cost_type_within_the_same_bu():
+    # M-Racing : sous-traitant habituellement en 603040 (sous-traitance Historic Racing) qui refacture ses frais en 602040 : même BU, normal
+    taxes = TAXES
+    hist = {7: {"603040": 15, "602040": 1}}
+    m = inv(lines=[{"id": 10, "code": "602040", "account": "FRAIS Historic Racing", "subtotal": 100.0, "tax_ids": [1], "name": "Transport", "kind": None, "analytic": True}])
+    assert "unusual_partner" not in {i["rule"] for i in controls.check_invoice(m, taxes, hist, "BE")}
+    other_bu = inv(lines=[{"id": 10, "code": "602020", "account": "FRAIS Modern Rally", "subtotal": 100.0, "tax_ids": [1], "name": "x", "kind": None, "analytic": True}])
+    assert "unusual_partner" in {i["rule"] for i in controls.check_invoice(other_bu, taxes, hist, "BE")}      # autre BU que d'habitude : signalé

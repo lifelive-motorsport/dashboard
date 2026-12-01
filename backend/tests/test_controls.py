@@ -271,3 +271,11 @@ def test_fuel_card_issuer_has_vat_of_several_countries():
     assert "vat_mixed" not in rules(m) and "vat_country" not in rules(m)
     other = dict(m, partner="Fournisseur quelconque")                                   # même facture chez un autre fournisseur, mais taxes de pays différents sur un même compte : normal aussi
     assert "vat_mixed" not in rules(other)
+
+
+def test_unusual_partner_rule_is_for_suppliers_on_the_current_chart_only():
+    hist = {7: {"604020": 9, "604010": 1}}
+    assert [i["rule"] for i in controls.check_invoice(inv(), TAXES, hist, "BE")] == ["unusual_partner"]            # fournisseur : signalé
+    sale = inv(type="out_invoice", lines=[{"id": 10, "code": "700013", "account": "CA XC Goldspeed EAX", "subtotal": 100.0, "tax_ids": [1], "name": "x", "kind": None}])
+    assert "unusual_partner" not in {i["rule"] for i in controls.check_invoice(sale, TAXES, {7: {"70010000": 6, "700010": 1}}, "BE")}   # client : jamais (et ancien plan à 8 chiffres)
+    assert "unusual_partner" not in {i["rule"] for i in controls.check_invoice(inv(), TAXES, {7: {"60402000": 9}}, "BE")}               # ancien code à 8 chiffres : ignoré

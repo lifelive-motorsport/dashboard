@@ -1156,7 +1156,7 @@ class OdooProvider:
                     kind[p["id"]] = "goods" if p.get("is_storable", True) else ""
         hist: dict[int, dict[str, int]] = {}
         notes: list[str] = []
-        h_from = date(d_from.year - 2, 1, 1).isoformat()
+        h_from = min(date(d_to.year, 1, 1), d_from).isoformat()       # plan comptable actuel seulement : avant 2026 les comptes étaient d'autres codes
         base_dom = [("parent_state", "=", "posted"), ("display_type", "=", "product"), ("date", ">=", h_from)]
         attempts = [(base_dom + [("move_id.move_type", "in", types)], "commercial_partner_id"), (base_dom + [("move_id.move_type", "in", types)], "partner_id"),
                     (base_dom + [("journal_id.type", "in", ["sale", "purchase"])], "partner_id")]

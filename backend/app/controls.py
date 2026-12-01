@@ -163,7 +163,8 @@ def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | No
             pass                                                     # journaux de frais généraux, d'investissements… : toutes les classes de compte sont normales
         elif l["code"][:1] and l["code"][:1] not in allowed:
             out.append(_issue(m, "unusual_class", f"Compte {l['code']} {l['account']} sur une facture {'client' if out_inv else 'fournisseur'} (classes attendues : {', '.join(sorted(allowed))})", l))
-        elif top and htot >= 5 and hist[top] / htot >= 0.8 and l["code"] != top and hist.get(l["code"], 0) <= 1:
+        elif not out_inv and top and htot >= 5 and hist[top] / htot >= 0.8 and l["code"] != top and len(l["code"]) == len(top) and hist.get(l["code"], 0) <= 1:
+            # factures FOURNISSEURS seulement (un client achète des produits de plusieurs lignes d'activité) et codes de même longueur (plan comptable actuel)
             out.append(_issue(m, "unusual_partner", f"Compte {l['code']} {l['account']} ; ce tiers est habituellement sur {top} ({hist[top]} fois sur {htot})", l))
     # 2. TVA : taux différents, nature du produit, pays
     billed = [l for l in lines if abs(l.get("subtotal") or 0.0) > 0.004]

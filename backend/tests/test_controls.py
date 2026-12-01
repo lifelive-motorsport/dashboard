@@ -189,3 +189,14 @@ def test_transport_line_with_service_vat_is_normal():
     assert "vat_scope" not in rules(m)                                                 # produit « Transport » : normal en TVA services
     part = dict(line, pname="[100] Pièce moteur", name="Pièce")
     assert "vat_scope" in rules(dict(m, lines=[part]))                                 # une vraie marchandise en TVA services reste signalée
+
+
+def test_negative_discount_line_is_ignored_by_mixed_rate_rule():
+    # facture Worldline : 94,94 € à 21 % et une réduction de -6,63 € à 0 %
+    taxes = {1: TAXES[1], 5: {"name": "0% S", "rate": 0.0, "pct": True, "incl": False, "net": 1.0, "country": "BE", "scope": None}}
+    m = inv(untaxed=88.31, tax=19.94, total=108.25,
+            lines=[{"id": 1, "code": "602012", "account": "FRAIS XC", "subtotal": 94.94, "tax_ids": [1], "name": "Formule", "kind": None},
+                   {"id": 2, "code": "602012", "account": "FRAIS XC", "subtotal": -6.63, "tax_ids": [5], "name": "Réduction", "kind": None}])
+    assert "vat_mixed" not in {i["rule"] for i in controls.check_invoice(m, taxes, {}, "BE")}
+    two_positive = dict(m, lines=[dict(m["lines"][0]), dict(m["lines"][1], subtotal=6.63)])
+    assert "vat_mixed" in {i["rule"] for i in controls.check_invoice(two_positive, taxes, {}, "BE")}      # deux lignes positives à des taux différents : toujours signalé

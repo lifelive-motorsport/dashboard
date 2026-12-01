@@ -162,6 +162,8 @@ def check_invoice(m: dict, taxes: dict, history: dict, company_country: str | No
     billed = [l for l in lines if abs(l.get("subtotal") or 0.0) > 0.004]
     rates = {}
     for l in billed:
+        if (l.get("subtotal") or 0.0) < 0:
+            continue                    # réduction, remise, acompte déduit : ligne négative, suit son propre taux (hors contrôle « taux différents »)
         r = _rate(l["tax_ids"], taxes)
         rates.setdefault(r, []).append(l)
     if len(rates) > 1:

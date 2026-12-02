@@ -237,7 +237,8 @@ def find_invoice_issues(data: dict) -> list[dict]:
     out = []
     for m in data.get("moves", []):
         out += check_invoice(m, data.get("taxes", {}), data.get("history", {}), data.get("company_country"))
-    return out
+    off = set(settings.CONTROL_DISABLED_RULES) - {"none"}
+    return [i for i in out if i["rule"] not in off]
 
 
 # ---- Suivi dans le temps ----------------------------------------------------------------------------------------------------------------------

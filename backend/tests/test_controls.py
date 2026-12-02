@@ -301,3 +301,15 @@ def test_zero_rate_exemption_line_does_not_count_as_a_different_rate():
     rules = lambda mv: {i["rule"] for i in controls.check_invoice(mv, taxes, {}, "BE")}
     assert "vat_mixed" not in rules(m)
     assert "vat_mixed" in rules(dict(m, lines=[line(1, 1083.76, 1), line(2, 2.01, 3)]))                  # 21 % et 6 % sur le même compte : signalé
+
+
+def test_disabled_rules_are_filtered_from_the_scan(monkeypatch):
+    from app import settings
+    taxes = {1: TAXES[1], 3: TAXES[3]}
+    m = inv(untaxed=200.0, tax=27.0, total=227.0, lines=[{"id": 1, "code": "602040", "account": "FRAIS", "subtotal": 100.0, "tax_ids": [1], "name": "a", "kind": None, "analytic": True},
+                                                          {"id": 2, "code": "602040", "account": "FRAIS", "subtotal": 100.0, "tax_ids": [3], "name": "b", "kind": None, "analytic": True}])
+    data = {"moves": [m], "taxes": taxes, "history": {}, "company_country": "BE"}
+    monkeypatch.setattr(settings, "CONTROL_DISABLED_RULES", ["vat_mixed"])
+    assert "vat_mixed" not in {i["rule"] for i in controls.find_invoice_issues(data)}
+    monkeypatch.setattr(settings, "CONTROL_DISABLED_RULES", ["none"])
+    assert "vat_mixed" in {i["rule"] for i in controls.find_invoice_issues(data)}

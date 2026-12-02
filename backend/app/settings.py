@@ -124,3 +124,4 @@ CONTROL_RECIPIENTS = _list("CONTROL_RECIPIENTS")
 CONTROL_SERVICE_WORDS = os.getenv("CONTROL_SERVICE_WORDS", r"transport|freight|fret|shipping|livraison|delivery|\bport\b|carriage")     # lignes jamais comparées « marchandise / service » (insensible à la casse)
 CONTROL_FREE_JOURNALS = os.getenv("CONTROL_FREE_JOURNALS", r"general expenses|exceptional|investments?|non.operating|frais g[ée]n[ée]raux")      # journaux où la classe du compte n'est pas contrôlée
 CONTROL_VAT_FREE_PARTNERS = os.getenv("CONTROL_VAT_FREE_PARTNERS", r"\bDKV\b|\bUTA\b|Eurowag")      # émetteurs de cartes carburant : TVA de plusieurs pays sur une même facture, hors contrôles « taux différents » et « pays de la taxe »
+CONTROL_DISABLED_RULES = _list("CONTROL_DISABLED_RULES") if os.getenv("CONTROL_DISABLED_RULES") is not None else ["vat_mixed"]      # règles de contrôle désactivées (virgules ; « none » = toutes actives) : « taux de TVA différents » produit trop de faux positifs

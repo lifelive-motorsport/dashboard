@@ -157,6 +157,12 @@ def pages_of(email: str) -> set[str] | None:
     return set(c["pages"]) if c else set()
 
 
+def has_page_group(email: str, group: str) -> bool:
+    """Vrai si la catégorie de la personne a coché au moins une page de ce groupe (ex. « staff » : Coûts du personnel)."""
+    p = pages_of(email)
+    return p is not None and any(k.split("/")[0] == group for k in p)
+
+
 def is_admin(email: str) -> bool:
     return (not settings.AUTH_ENABLED) or role_of(email) in ("super", "admin")
 

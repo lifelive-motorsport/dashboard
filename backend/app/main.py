@@ -404,6 +404,13 @@ def admin(user: str = Depends(require_user)) -> str:
     return user
 
 
+def staff_reader(user: str = Depends(require_user)) -> str:
+    """Lecture des coûts du personnel : administrateurs, ou catégorie qui a coché une page de Gérer › Coûts du personnel (jamais la modification, ni les fiches de paie)."""
+    if not (adjustments.can_edit(user) or users.has_page_group(user, "staff")):
+        raise HTTPException(403, "Réservé aux administrateurs de Logbook ou aux catégories autorisées")
+    return user
+
+
 def _expense_lines(year: int) -> list[dict]:
     try:
         return provider().expenses_lines(year)
@@ -632,14 +639,14 @@ def put_expenses_key(body: expenses.KeyBody, user: str = Depends(reference)):
 
 @app.get("/api/staff")
 def get_staff(user: str = Depends(require_user)):
-    if not adjustments.can_edit(user):
+    if not (adjustments.can_edit(user) or users.has_page_group(user, "staff")):      # administrateur, ou catégorie qui a coché une page de Gérer › Coûts du personnel
         return {"restricted": True, "can_edit": False}
     try:
         doc = staff.store().get()
     except Exception:
         log.exception("Lecture des données du personnel impossible")
         raise HTTPException(503, "Stockage des données du personnel inaccessible")
-    return {**doc, "can_edit": True, "can_save": adjustments.can_reference(user), "upload": staff.files().enabled, "pay_prefixes": settings.STAFF_PAY_PREFIXES}
+    return {**doc, "can_edit": adjustments.can_edit(user), "can_save": adjustments.can_reference(user), "upload": staff.files().enabled and adjustments.can_edit(user), "pay_prefixes": settings.STAFF_PAY_PREFIXES}
 
 
 @app.put("/api/staff")
@@ -728,7 +735,7 @@ def get_payslip(person: str, month: str, _user: str = Depends(admin)):
 
 
 @app.get("/api/staff/accounting")
-def staff_accounting(year: int = Query(..., ge=2000, le=2100), _user: str = Depends(admin)):
+def staff_accounting(year: int = Query(..., ge=2000, le=2100), _user: str = Depends(staff_reader)):
     try:
         return provider().staff_accounting(year)
     except Exception:
@@ -2194,7 +2201,7 @@ def resource_contacts(q: str = Query(..., min_length=2, max_length=60), _user: s
 
 
 @app.get("/api/staff/invoices")
-def staff_invoices(ids: str = Query(..., max_length=200), year: int = Query(..., ge=2000, le=2100), _user: str = Depends(admin)):
+def staff_invoices(ids: str = Query(..., max_length=200), year: int = Query(..., ge=2000, le=2100), _user: str = Depends(staff_reader)):
     try:
         pids = [int(x) for x in ids.split(",") if x.strip()][:20]
     except ValueError:

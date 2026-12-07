@@ -339,3 +339,31 @@ def test_controls_page_is_grantable_by_category(monkeypatch):
     monkeypatch.setattr(settings, "XC_ONLY_EMAILS", [])
     users.invalidate()
     users.store().put([], "t"); users.invalidate()
+
+
+def test_staff_costs_readable_by_granted_category(monkeypatch):
+    """Gérer › Coûts du personnel : une catégorie qui a coché une page « staff/… » lit /api/staff (sans modifier) ; sans case, c'est « restreint »."""
+    from starlette.testclient import TestClient
+    from app import settings, users
+    from app.main import app
+    c = TestClient(app)
+
+    def as_category(pages):
+        monkeypatch.setattr(settings, "XC_ONLY_EMAILS", [])
+        users.invalidate()
+        assert c.put("/api/users", json={"categories": [{"id": "xc", "name": "Finance", "pages": pages}], "users": []}).status_code == 200
+        monkeypatch.setattr(settings, "XC_ONLY_EMAILS", ["anonymous"])
+        users.invalidate()
+    from app import adjustments
+    as_category(["overview/nm"])
+    monkeypatch.setattr(adjustments, "can_edit", lambda u: False)                          # démonstration sans authentification : tout le monde éditerait ; on simule un non-administrateur
+    monkeypatch.setattr(adjustments, "can_reference", lambda u: False)
+    assert c.get("/api/staff").json().get("restricted") is True
+    as_category(["overview/nm", "staff/xc"])
+    j = c.get("/api/staff").json()
+    assert not j.get("restricted") and j["can_edit"] is False and j["can_save"] is False
+    assert c.get("/api/staff/accounting?year=2026").status_code != 403
+    assert c.put("/api/staff", json={"data": {}, "base": None}).status_code in (403, 422)    # jamais la modification
+    monkeypatch.setattr(settings, "XC_ONLY_EMAILS", [])
+    users.invalidate()
+    users.store().put([], "t"); users.invalidate()

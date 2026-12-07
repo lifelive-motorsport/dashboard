@@ -1,5 +1,9 @@
 // Journal des nouveautés affiché sur la page d'accueil (les plus récentes en premier). À compléter à chaque ajout important de section ou de fonctionnalité.
 const CHANGELOG = [
+  {date: 'Décembre 2026', title: 'Coûts du personnel, frais généraux et véhicules dans « Gérer »', tag: 'Gérer', items: [
+    'Les trois sections quittent les tableaux de bord et rejoignent le chapitre « Gérer » ; les cases déjà cochées pour les catégories sont conservées.',
+    'Une catégorie qui a coché une page de « Coûts du personnel » lit désormais les coûts du personnel et la marge nette (lecture seule) ; la modification et les fiches de paie restent aux administrateurs.',
+  ]},
   {date: 'Décembre 2026', title: 'Contrôle de la saisie Odoo', tag: 'Administrer', items: [
     'Chaque nuit, Logbook relit les lignes analytiques d’Odoo et repère les erreurs d’encodage : compte comptable, axe BU et véhicule qui ne désignent pas la même BU, ligne sans BU.',
     'Contrôle des factures clients et fournisseurs : comptes OLD ou inhabituels, TVA incohérente (taux, services / marchandises, pays), totaux qui ne correspondent pas.',

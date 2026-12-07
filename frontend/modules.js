@@ -2,7 +2,7 @@
 // `groups` : groupes de pages du MENU rangés dans le module ; `pages` : pages du module. Les droits d'accès (catégories d'utilisateurs) se donnent page par page.
 const CHAPTERS = [
   {id: 'piloter', n: '01', label: 'Piloter', modules: [
-    {id: 'dashboards', label: 'Tableaux de bord', source: 'Odoo', groups: ['overview', 'xc', 'cars', 'staff', 'expenses', 'vehicles', 'marketing']}]},
+    {id: 'dashboards', label: 'Tableaux de bord', source: 'Odoo', groups: ['overview', 'xc', 'cars', 'marketing']}]},
   {id: 'planifier', n: '02', label: 'Planifier', modules: [
     {id: 'planning', label: 'Planning', source: 'Google Agenda', pages: ['planifier/planning']},
     {id: 'events', label: 'Événements', source: 'Google Agenda', pages: ['planifier/events']},
@@ -21,7 +21,10 @@ const CHAPTERS = [
     {id: 'leaves', label: 'Congés', source: 'Logbook · Google Agenda', pages: ['consigner/leaves']},
     {id: 'absences', label: 'Absences', source: 'Logbook · Google Agenda', pages: ['consigner/absences']}]},
   {id: 'gerer', n: '05', label: 'Gérer', modules: [
-    {id: 'controls', label: 'Contrôles Odoo', source: 'Odoo', pages: ['gerer/controls']}]},
+    {id: 'controls', label: 'Contrôles Odoo', source: 'Odoo', pages: ['gerer/controls']},
+    {id: 'staffcosts', label: 'Coûts du personnel', source: 'Logbook · Odoo', sub: true, pages: ['staff/source', 'staff/people', 'staff/general', 'staff/xc', 'staff/cars', 'staff/shared', 'staff/management']},
+    {id: 'overheads', label: 'Frais généraux', source: 'Odoo', sub: true, pages: ['expenses/source', 'expenses/general', 'expenses/rules']},
+    {id: 'vehcosts', label: 'Véhicules de service', source: 'Odoo · Google Agenda', sub: true, pages: ['vehicles/source', 'vehicles/general', 'vehicles/byvehicle', 'vehicles/fuel', 'vehicles/usage']}]},
   {id: 'administrer', n: '06', label: 'Administrer', modules: [
     {id: 'crew', label: 'Équipage', source: 'Google Workspace', pages: ['others/users']},
     {id: 'clients', label: 'Accès clients', source: 'Logbook', pages: ['others/clients']},

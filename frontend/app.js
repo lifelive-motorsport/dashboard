@@ -679,6 +679,10 @@ const bkey = b => current.key + ':' + b.id;
 const selectHTML = (b, p) => `<select class="per" data-bid="${b.id}" aria-label="Période — ${esc(b.title)}">${PERIODS.map(([v, l]) => `<option value="${v}"${v === p ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
 
 function blockHTML(b) {
+  try { return blockHTML0(b); }
+  catch (e) { console.error(e); return `<section class="block" data-bid="${b.id}"><div class="block-head"><h3>${esc(b.title || '')}</h3></div><div class="block-body"><p class="neg">${esc(tx('Ce bloc n’a pas pu s’afficher.'))}</p></div></section>`; }   // une erreur dans un bloc ne doit pas figer toute la page
+}
+function blockHTML0(b) {
   if (b.static) return b.static;
   const p = periodOf(bkey(b)), [f, t] = periodRange(p);
   let d = b.fixed ? (anyData() || cached('ytd')) : cached(p);

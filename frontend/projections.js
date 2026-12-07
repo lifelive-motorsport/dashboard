@@ -75,6 +75,7 @@ function pjHtml(kind) {
   if (pj.err) return `<p class="neg">Projection indisponible : ${esc(pj.err)}</p>`;
   if (!pj.ready) return '<p class="na">Calcul des projections (CA mensuel de l’année en cours)…</p>';
   if (kind === 'ca') return pjCaHtml();
+  if (kind === 'mn' && sd.loaded && (sd.restricted || !sd.doc)) return '<p class="na">La projection de la marge nette inclut les rémunérations : ' + (sd.restricted ? 'elle est réservée aux administrateurs de Logbook.' : 'données du personnel indisponibles pour le moment.') + '</p>';
   const c = pjAll(), k = pj.days.k, yr = pj.days.y;
   const caP = {Total: c.TOTAL.total, XC: c.XC.total, CARS: c.CARS.total}, caR = {Total: pj.cur.pnl.total.ca, XC: grp(pj.cur, 'XC').ca, CARS: grp(pj.cur, 'CARS').ca};
   const mbR = {Total: pj.cur.pnl.total.margin, XC: grp(pj.cur, 'XC').margin, CARS: grp(pj.cur, 'CARS').margin};

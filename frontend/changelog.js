@@ -3,7 +3,7 @@ const CHANGELOG = [
   {date: 'Décembre 2026', title: 'Contrôle de la saisie Odoo', tag: 'Administrer', items: [
     'Chaque nuit, Logbook relit les lignes analytiques d’Odoo et repère les erreurs d’encodage : compte comptable, axe BU et véhicule qui ne désignent pas la même BU, ligne sans BU.',
     'Contrôle des factures clients et fournisseurs : comptes OLD ou inhabituels, TVA incohérente (taux, services / marchandises, pays), totaux qui ne correspondent pas.',
-    'Nouvelle page « Administrer › Contrôles Odoo » (Super User) et récapitulatif hebdomadaire par e-mail ; une erreur corrigée dans Odoo disparaît seule.',
+    'Nouveau chapitre « Gérer » avec la page « Contrôles Odoo » : le Super User peut la cocher pour une catégorie d’utilisateurs (Administrer › Équipage), par exemple l’Office Manager. Récapitulatif hebdomadaire par e-mail ; une erreur corrigée dans Odoo disparaît seule.',
   ]},
   {date: 'Novembre 2026', title: 'XC vs CARS : couleurs des BU, événements et ETP', tag: 'Piloter', items: [
     'Les jauges du CA et de la marge brute reprennent les couleurs de chaque BU (XC, Modern Rally, Historic Rally, Historic Racing) selon leur contribution.',

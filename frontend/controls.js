@@ -1,4 +1,4 @@
-// Administrer › Contrôles Odoo (Super User) : anomalies de saisie relevées chaque nuit dans Odoo (compte comptable, axe BU et véhicule qui ne désignent pas la même BU).
+// Gérer › Contrôles Odoo (Super User ou catégorie autorisée) : anomalies de saisie relevées chaque nuit dans Odoo (compte comptable, axe BU et véhicule qui ne désignent pas la même BU).
 // Données : /api/admin/controls ; « Relancer le contrôle » = /api/admin/controls/run. Un récapitulatif part chaque semaine par e-mail.
 const ct = {rows: null, rules: {}, since: '', recipients: [], rule: '', msg: null, ok: false, loading: false};
 function controlsBlocks() { return [{static: '<section class="block" data-bid="ct"><div id="ct-view"><p class="na loading">Chargement…</p></div></section>'}]; }

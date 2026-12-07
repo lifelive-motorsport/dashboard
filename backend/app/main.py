@@ -181,22 +181,6 @@ def super_user(user: str = Depends(require_user)) -> str:
     return user
 
 
-@app.get("/api/admin/controls")
-def adm_controls(status: str = "open", _user: str = Depends(super_user)):
-    """Super User : anomalies de saisie relevées dans Odoo (compte comptable / axe BU / véhicule), avec leur lien vers la pièce."""
-    rows = controls.findings("all" if status == "all" else "open")
-    return {"findings": [{**r, "link": controls.move_link(r)} for r in rows], "rules": controls.RULES, "since": controls.since(date.today()).isoformat(), "recipients": controls.recipients()}
-
-
-@app.post("/api/admin/controls/run")
-def adm_controls_run(_user: str = Depends(super_user)):
-    try:
-        return controls.run(provider())
-    except Exception as e:
-        log.exception("Contrôle de saisie impossible")
-        raise HTTPException(503, f"Contrôle impossible : {e}")
-
-
 @app.post("/api/cron/controls")
 def cron_controls(request: Request):
     """Appelé chaque jour à minuit par Cloud Scheduler (jeton OIDC) : relève les anomalies de saisie d'Odoo."""
@@ -235,6 +219,22 @@ def granted(*pages: str):
             return user
         raise HTTPException(403, "Page réservée au Super User ou aux catégories autorisées")
     return dep
+
+
+@app.get("/api/admin/controls")
+def adm_controls(status: str = "open", _user: str = Depends(granted("gerer/controls"))):
+    """Super User ou catégorie autorisée (Gérer › Contrôles Odoo) : anomalies de saisie relevées dans Odoo (compte comptable / axe BU / véhicule), avec leur lien vers la pièce."""
+    rows = controls.findings("all" if status == "all" else "open")
+    return {"findings": [{**r, "link": controls.move_link(r)} for r in rows], "rules": controls.RULES, "since": controls.since(date.today()).isoformat(), "recipients": controls.recipients()}
+
+
+@app.post("/api/admin/controls/run")
+def adm_controls_run(_user: str = Depends(granted("gerer/controls"))):
+    try:
+        return controls.run(provider())
+    except Exception as e:
+        log.exception("Contrôle de saisie impossible")
+        raise HTTPException(503, f"Contrôle impossible : {e}")
 
 
 def _bu_ok(user: str, bu: str | None) -> bool:

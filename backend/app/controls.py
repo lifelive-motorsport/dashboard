@@ -345,7 +345,7 @@ def report_text(now: datetime | None = None) -> tuple[str, str]:
     else:
         L += ["Aucune anomalie ouverte. Bravo !"]
     if settings.PUBLIC_URL:
-        L += ["", f"Détail et relance du contrôle : {settings.PUBLIC_URL}/#/others/controls"]
+        L += ["", f"Détail et relance du contrôle : {settings.PUBLIC_URL}/#/gerer/controls"]
     L += ["", "Ce message est généré automatiquement par Logbook (lecture seule : rien n'est modifié dans Odoo)."]
     return subject, "\n".join(L)
 

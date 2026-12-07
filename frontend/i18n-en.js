@@ -2292,3 +2292,7 @@ Object.assign(EN_T, {
 Object.assign(EN_T, {
   'Ligne de facture sans aucune imputation analytique': 'Invoice line with no analytic allocation at all',
 });
+
+Object.assign(EN_T, {
+  'Gérer': 'Manage',
+});

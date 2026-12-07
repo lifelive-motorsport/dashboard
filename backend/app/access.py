@@ -24,6 +24,7 @@ PAGES: dict[str, tuple[tuple[str, ...], set[str]]] = {
     "vehicles/usage": (("/api/expenses", "/api/vehicles", "/api/fuel"), set()),
     "marketing/site": ((), {"mkt_site"}), "marketing/expenses": (("/api/expenses",), {"mkt"}),
     "others/tags": (("/api/tags",), set()),
+    "gerer/controls": (("/api/admin/controls",), set()),          # contrôle de la saisie Odoo : cochable par catégorie (jamais par le rôle « Administrateur »)
     # modules à venir : droits prêts à être donnés dès maintenant (aucune donnée à ce stade)
     "planifier/planning": (("/api/planning",), set()),      # lecture seule, ouverte à tous les rôles (aucune donnée de paie ni adresse e-mail)
     # Événements et Ressources : cochables par catégorie (jamais par le rôle « Administrateur ») ; la modification des fiches du staff (rôle Atelier, compte Google) reste au Super User

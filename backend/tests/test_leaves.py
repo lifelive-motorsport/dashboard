@@ -22,7 +22,7 @@ def api(monkeypatch):
     monkeypatch.setattr(users, "supers", lambda: [MD])
     cur = staff.store().get()
     y = date.today().year
-    people = [{"id": "m1", "name": "Nolan Collinet", "kind": "salarie", "workshop": "mechanic", "google_email": MEC, "alloc": {"HISTORIC_RACING": 100}, "leave_alloc": {str(y): {"paid": 10, "comp": 3}}},
+    people = [{"id": "m1", "name": "Nolan Collinet", "kind": "salarie", "workshop": "mechanic", "google_email": MEC, "alloc": {"HISTORIC_RACING": 100}, "leave_alloc": {str(y): {"paid": 10, "comp": 3}, str(y + 1): {"paid": 10, "comp": 3}}},
               {"id": "m2", "name": "Tom Duckers", "kind": "salarie", "workshop": "mechanic", "google_email": MEC2, "alloc": {"XC": 100}},
               {"id": "c1", "name": "Julien Durbecq", "kind": "salarie", "workshop": "chef_cars", "google_email": CHEF},
               {"id": "c2", "name": "Morgan Duyckaerts", "kind": "salarie", "workshop": "chef_xc", "google_email": CHEF_XC},
@@ -70,7 +70,7 @@ def test_create_balance_approve_flow_with_calendar_and_mails(api):
     r = api.post("/api/leaves", json=req()).json()
     assert r["status"] == "pending" and r["days"] == 3 and r["mine"] is True
     assert [m["to"] for m in mailer.OUTBOX] == [CHEF]                                                  # mécanicien CARS : son chef d'atelier CARS (pas Morgan, XC)
-    b = {x["type"]: x for x in api.get("/api/leaves/me").json()["balances"]}
+    b = {x["type"]: x for x in api.get(f"/api/leaves/me?year={nxt(0).year}").json()["balances"]}
     assert b["paid"]["allocated"] == 10 and b["paid"]["pending"] == 3 and b["paid"]["remaining"] == 10
     as_(api, MEC)
     assert api.post(f"/api/leaves/{r['id']}/approve").status_code == 403                                  # on ne s'approuve pas
@@ -84,11 +84,11 @@ def test_create_balance_approve_flow_with_calendar_and_mails(api):
     assert ev["summary"] == "Nolan Collinet — Congés payés" and ev["start"]["date"] == r["start"] and ev["end"]["date"] == (date.fromisoformat(r["end"]) + timedelta(days=1)).isoformat()
     assert mailer.OUTBOX[-1]["to"] == MEC and "approuvée" in mailer.OUTBOX[-1]["body"]
     as_(api, MEC)
-    b = {x["type"]: x for x in api.get("/api/leaves/me").json()["balances"]}
+    b = {x["type"]: x for x in api.get(f"/api/leaves/me?year={nxt(0).year}").json()["balances"]}
     assert b["paid"]["used"] == 3 and b["paid"]["remaining"] == 7
     assert api.delete(f"/api/leaves/{r['id']}").json()["status"] == "cancelled"                          # annulée avant le début : événement retiré, solde rendu
     assert not planning.backend().events[leaves.calendar_id()]
-    assert {x["type"]: x for x in api.get("/api/leaves/me").json()["balances"]}["paid"]["remaining"] == 10
+    assert {x["type"]: x for x in api.get(f"/api/leaves/me?year={nxt(0).year}").json()["balances"]}["paid"]["remaining"] == 10
 
 
 def test_who_approves_and_refusal_reason(api):

@@ -120,6 +120,7 @@ Google Fonts. **Ne pas utiliser Ethnocentric** (police de la charte, écartée).
 | Piloter | Tableaux de bord (Odoo) |
 | Planifier | Événements (Google Agenda), Ressources |
 | Consigner | Pointages (Odoo), Roulages, Consommables — pneus & carburant (Odoo stock) |
+| Gérer | Contrôles Odoo (contrôle de la saisie comptable ; cochable par catégorie d'utilisateurs) |
 | Administrer | Équipage (utilisateurs, rôles, accès — Google Workspace), Connexions (sync Odoo/Google) |
 
 ## 10. Fichiers logos (`brand/`)

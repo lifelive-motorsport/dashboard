@@ -313,3 +313,29 @@ def test_disabled_rules_are_filtered_from_the_scan(monkeypatch):
     assert "vat_mixed" not in {i["rule"] for i in controls.find_invoice_issues(data)}
     monkeypatch.setattr(settings, "CONTROL_DISABLED_RULES", ["none"])
     assert "vat_mixed" in {i["rule"] for i in controls.find_invoice_issues(data)}
+
+
+def test_controls_page_is_grantable_by_category(monkeypatch):
+    """Gérer › Contrôles Odoo : le Super User la coche pour une catégorie (ex. Office Manager) ; sans la case, 403."""
+    from starlette.testclient import TestClient
+    from app import settings, users
+    from app.main import app
+    c = TestClient(app)
+
+    def as_category(pages):
+        monkeypatch.setattr(settings, "XC_ONLY_EMAILS", [])                              # le Super User règle la catégorie…
+        users.invalidate()
+        assert c.put("/api/users", json={"categories": [{"id": "xc", "name": "Office Manager", "pages": pages}], "users": []}).status_code == 200
+        monkeypatch.setattr(settings, "XC_ONLY_EMAILS", ["anonymous"])                   # … puis la démonstration ouvre Logbook avec cette catégorie
+        users.invalidate()
+    as_category(["staff/people"])
+    assert c.get("/api/admin/controls").status_code == 403                               # catégorie sans la page : refusé
+    assert c.post("/api/admin/controls/run").status_code == 403
+    as_category(["staff/people", "gerer/controls"])
+    assert c.get("/api/session").json()["pages"] == ["gerer/controls", "staff/people"]
+    assert c.get("/api/admin/controls").status_code == 200                               # page cochée : ouvert
+    assert c.post("/api/admin/controls/run").status_code == 200
+    assert c.get("/api/admin/history").status_code == 403                                # les autres pages d'administration restent fermées
+    monkeypatch.setattr(settings, "XC_ONLY_EMAILS", [])
+    users.invalidate()
+    users.store().put([], "t"); users.invalidate()

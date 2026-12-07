@@ -1,4 +1,4 @@
-// Registre des modules de Logbook : 5 chapitres (docs/BRAND.md §9). Chargé avant app.js.
+// Registre des modules de Logbook : 6 chapitres (docs/BRAND.md §9). Chargé avant app.js.
 // `groups` : groupes de pages du MENU rangés dans le module ; `pages` : pages du module. Les droits d'accès (catégories d'utilisateurs) se donnent page par page.
 const CHAPTERS = [
   {id: 'piloter', n: '01', label: 'Piloter', modules: [
@@ -20,19 +20,20 @@ const CHAPTERS = [
   {id: 'consigner', n: '04', label: 'Consigner', modules: [
     {id: 'leaves', label: 'Congés', source: 'Logbook · Google Agenda', pages: ['consigner/leaves']},
     {id: 'absences', label: 'Absences', source: 'Logbook · Google Agenda', pages: ['consigner/absences']}]},
-  {id: 'administrer', n: '05', label: 'Administrer', modules: [
+  {id: 'gerer', n: '05', label: 'Gérer', modules: [
+    {id: 'controls', label: 'Contrôles Odoo', source: 'Odoo', pages: ['gerer/controls']}]},
+  {id: 'administrer', n: '06', label: 'Administrer', modules: [
     {id: 'crew', label: 'Équipage', source: 'Google Workspace', pages: ['others/users']},
     {id: 'clients', label: 'Accès clients', source: 'Logbook', pages: ['others/clients']},
     {id: 'history', label: 'Historique', source: 'Logbook', pages: ['others/history']},
-    {id: 'controls', label: 'Contrôles Odoo', source: 'Odoo', pages: ['others/controls']},
     {id: 'connections', label: 'Connexions', source: 'Odoo · Google', pages: ['others/tags']}]},
 ];
 // Pages réservées au Super User : jamais attribuables à une catégorie d'utilisateurs (Événements et Ressources sont cochables ; la modification des fiches du staff reste au Super User)
-const SUPER_ONLY = new Set(['others/users', 'others/clients', 'others/history', 'others/controls']);
+const SUPER_ONLY = new Set(['others/users', 'others/clients', 'others/history']);
 // Pages « Modèles » : réservées au chef d'atelier, à l'ingénieur / coordinateur et au Super User (en plus de la case cochée pour la catégorie) ; le serveur refuse aussi les autres
 const WORKSHOP_ONLY = new Set(['consigner/job_models', 'consigner/form_models', 'consigner/arch_models']);
 // Pages que seul le Super User ou une catégorie qui les a cochées ouvre (ni « Administrateur » ni les autres)
-const GRANT_ONLY = new Set(['consigner/wall', 'consigner/rides', 'consigner/parts', 'consigner/runs', 'consigner/runreports', 'consigner/tyres', 'consigner/job_models', 'consigner/form_models', 'consigner/arch_models', 'planifier/events', 'planifier/res_staff', 'planifier/res_ext', 'planifier/res_veh']);
+const GRANT_ONLY = new Set(['gerer/controls', 'consigner/wall', 'consigner/rides', 'consigner/parts', 'consigner/runs', 'consigner/runreports', 'consigner/tyres', 'consigner/job_models', 'consigner/form_models', 'consigner/arch_models', 'planifier/events', 'planifier/res_staff', 'planifier/res_ext', 'planifier/res_veh']);
 // Toutes les pages d'un module, dans l'ordre : [clé, libellé]
 function modulePages(mod) {
   const out = [];

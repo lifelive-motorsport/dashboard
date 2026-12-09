@@ -344,6 +344,7 @@ document.addEventListener('click', async e => {
   const d = t.dataset, redraw = () => { sdTouch(); sdDraw(); };
   if (d.sdPayApply !== undefined) { sdPayApply(); return; }
   if (d.sdPayCancel !== undefined) { sd.pay = null; sdDrawSource(); return; }
+  if (d.sdPayDates !== undefined) { let n = 0; (sd.pay ? sd.pay.rows : []).forEach(r => { const p = r.pid && r.start && sdPerson(r.pid); if (p) { p.start = r.start; n++; } }); sd.pay = null; sdTouch(); sd.msg = `${n} date${n > 1 ? 's' : ''} d’entrée reprise${n > 1 ? 's' : ''} : cliquez sur « Enregistrer » pour les conserver.`; sdDraw(); return; }
   if (d.sdSave !== undefined) { sdSave(); return; }
   if (d.sdReload !== undefined) { sd.dirty = false; sd.msg = ''; await sdLoad(); sd.inv = {}; sd.results = null; sdDraw(); return; }
   if (d.sdView) { sd.view = d.sdView; try { localStorage.setItem('lm_staff_view', sd.view); } catch {} sdDrawView(); return; }
@@ -438,7 +439,8 @@ function sdPersonReal(p) {
   return sdPersonCosts(p).realYtd;
 }
 function sdViewRows(real) {
-  return sd.doc.people.filter(p => real || p.active).map(p => { const c = sdPersonCosts(p), annual = real ? sdPersonReal(p) : c.annual; return {p, c, annual, a: SC.allocate(annual, p.alloc)}; }).filter(r => !real || r.annual > 0);
+  // Vue annualisée : coût annuel de la personne (taux) × prorata de présence en SD_YEAR d'après ses dates d'entrée et de sortie ; les personnes sorties y figurent pour leur période.
+  return sd.doc.people.map(p => { const c = sdPersonCosts(p), frac = real ? 1 : SC.presence(p, SD_YEAR), annual = real ? sdPersonReal(p) : c.annual * frac; return {p, c, frac, annual, a: SC.allocate(annual, p.alloc)}; }).filter(r => real ? r.annual > 0 : r.frac > 0);
 }
 function sdDrawView() {
   const el = document.getElementById('staff-view'); if (!el) return;
@@ -448,8 +450,8 @@ function sdDrawView() {
   const real = sd.view === 'real', L = real ? 'Coût réel à ce jour' : 'Coût annualisé', v = SD_VIEWS[el.dataset.view], rows = sdViewRows(real), total = rows.reduce((t, r) => t + r.annual, 0), sum = (r, ks) => ks.reduce((t, k) => t + (r.a[k] || 0), 0);
   const people = (list, n = rows.length) => `${sdPlural(list.filter(r => r.p.kind === 'salarie').length, 'salarié')} · ${sdPlural(list.filter(r => r.p.kind === 'independant').length, 'indépendant')}`;
   if (!rows.length) { el.innerHTML = '<p class="na">Aucune personne active : renseignez d’abord « Données source » puis « Imputation du personnel ».</p>'; return; }
-  const toggle = `<div class="sdbar sdview"><button type="button" data-sd-view="annual" class="${real ? '' : 'primary'}">Coût annualisé (projeté sur 1 an)</button><button type="button" data-sd-view="real" class="${real ? 'primary' : ''}">Coût réel à ce jour (depuis le 1er janvier)</button></div>`;
-  const note = (v.scope ? '<small class="na">Les coûts journalier et horaire sont ceux de la personne entière (base annualisée, hors imputation) ; « ajusté » tient compte du taux facturable et du temps presté.</small> ' : '') + (real ? '<small class="na">Coût réel à ce jour : somme des fiches de paie saisies (primes et pécule compris) et des honoraires facturés depuis le 1er janvier ' + SD_YEAR + ', plus les coûts récurrents et hors salaire des mois travaillés ; sans 13e mois ni pécule provisionnés. Les personnes sorties en cours d’année sont incluses. </small>' : '') + '<small class="na">Coût annualisé : voir « Données source » (rémunération × coefficient d’annualisation + coûts récurrents et hors salaire ; indépendants : facturé depuis le 1er janvier ramené sur 12 mois). L’imputation provient de « Imputation du personnel ». Attention : les avantages hors salaire (véhicule, carte essence) peuvent aussi figurer dans les pages Service Vehicles ; ne pas les compter deux fois en cumulant les vues.</small>';
+  const toggle = `<div class="sdbar sdview"><button type="button" data-sd-view="annual" class="${real ? '' : 'primary'}">Coût annualisé (prorata de présence en ${SD_YEAR})</button><button type="button" data-sd-view="real" class="${real ? 'primary' : ''}">Coût réel à ce jour (depuis le 1er janvier)</button></div>`;
+  const note = (v.scope ? '<small class="na">Les coûts journalier et horaire sont ceux de la personne entière (base annualisée, hors imputation) ; « ajusté » tient compte du taux facturable et du temps presté.</small> ' : '') + (real ? '<small class="na">Coût réel à ce jour : somme des fiches de paie saisies (primes et pécule compris) et des honoraires facturés depuis le 1er janvier ' + SD_YEAR + ', plus les coûts récurrents et hors salaire des mois travaillés ; sans 13e mois ni pécule provisionnés. Les personnes sorties en cours d’année sont incluses. </small>' : '') + (!real && rows.some(r => r.frac < 0.9999) ? `<small class="na">Prorata de présence en ${SD_YEAR} (dates d’entrée et de sortie de « Données source ») : ${rows.filter(r => r.frac < 0.9999).map(r => `${esc(r.p.name)} ${Math.round(r.frac * 100)} %`).join(' · ')}.</small> ` : '') + '<small class="na">Coût annualisé : voir « Données source » (rémunération × coefficient d’annualisation + coûts récurrents et hors salaire ; indépendants : facturé depuis le 1er janvier ramené sur 12 mois). L’imputation provient de « Imputation du personnel ». Attention : les avantages hors salaire (véhicule, carte essence) peuvent aussi figurer dans les pages Service Vehicles ; ne pas les compter deux fois en cumulant les vues.</small>';
   if (!v.scope) {
     const groups = [['XC', ['XC']], ['CARS', ['MODERN_RALLY', 'HISTORIC_RALLY', 'HISTORIC_RACING']], ['Shared Services', ['SHARED']], ['Management', ['MANAGEMENT']], ['Non imputé', ['UNALLOCATED']]];
     const gt = groups.map(([l, ks]) => [l, rows.reduce((t, r) => t + sum(r, ks), 0)]);
@@ -529,7 +531,7 @@ function sdPayPanel() {
     <p class="na">Vérifiez les personnes, le type de fiche (salaire, pécule, prime) et le mois, puis appliquez : les montants sont reportés dans les fiches et la page de chaque personne est jointe comme PDF. Brut = brut + part non soumise à l’ONSS ; cotisations patronales = « LSS Arbeitgeber » ; rien n’est enregistré avant « Enregistrer ».</p>
     ${(pay.warnings || []).map(w => `<p class="neg">${esc(w)}</p>`).join('')}
     ${table(['', 'Personne', 'Type et mois', 'Brut', 'Cotisations patronales', 'Net', 'État'], rows, 'prodtable sdtable')}${chk}
-    <div class="sdbar"><button type="button" class="primary" data-sd-pay-apply${n ? '' : ' disabled'}>Appliquer (${n})</button><button type="button" data-sd-pay-cancel>Annuler</button>${sd.upload ? '' : '<small class="na">Dépôt de PDF indisponible : bucket de stockage non configuré, seuls les montants sont reportés.</small>'}</div></section>`;
+    <div class="sdbar"><button type="button" class="primary" data-sd-pay-apply${n ? '' : ' disabled'}>Appliquer (${n})</button>${pay.rows.some(r => r.start && r.pid) ? '<button type="button" data-sd-pay-dates title="Ne reprend que les dates d’entrée imprimées sur les fiches : aucun montant ni PDF n’est touché">Reprendre seulement les dates d’entrée</button>' : ''}<button type="button" data-sd-pay-cancel>Annuler</button>${sd.upload ? '' : '<small class="na">Dépôt de PDF indisponible : bucket de stockage non configuré, seuls les montants sont reportés.</small>'}</div></section>`;
 }
 async function sdPayApply() {
   const pay = sd.pay; if (!pay) return;

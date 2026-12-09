@@ -104,3 +104,15 @@ def test_reference_average_excludes_the_incomplete_entry_and_exit_months():
     one = {**base, "payslips": [{"month": "2026-03", "brut": 1000, "patronal": 300}], "start": "2026-03-09"}
     r = run(f"SC.employeeCosts({json.dumps(one)}, {json.dumps(cp)}, 0, 2026)")
     assert r["brut"] == 1000 and r["ref"]["excluded"] == []                                             # rien d'autre : on garde la seule fiche
+
+
+def test_presence_fraction_of_the_year_from_entry_and_exit_dates():
+    def f(p, year=2026):
+        return run(f"SC.presence({json.dumps(p)}, {year})")
+    assert f({"active": True}) == 1 and f({"active": True, "start": "2025-01-20"}) == 1                  # présent toute l'année
+    assert abs(f({"active": True, "start": "2026-07-02"}) - 183 / 365) < 1e-9                             # entrée en cours d'année : du 2 juillet au 31 décembre
+    assert abs(f({"active": False, "start": "2025-09-01", "end": "2026-09-25"}) - 268 / 365) < 1e-9      # sortie : du 1er janvier au 25 septembre
+    assert f({"active": True, "start": "2027-01-05"}) == 0 and f({"active": False, "end": "2025-12-31"}) == 0
+    slips = [{"month": "2026-01", "brut": 1}, {"month": "2026-06", "brut": 1}]
+    assert abs(f({"active": False, "payslips": slips}) - 181 / 365) < 1e-9                                # inactive sans date de sortie : fin du mois de la dernière fiche (30 juin)
+    assert f({"active": False, "payslips": []}) == 0                                                      # inactive sans date ni fiche : absente

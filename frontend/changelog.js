@@ -1,5 +1,9 @@
 // Journal des nouveautés affiché sur la page d'accueil (les plus récentes en premier). À compléter à chaque ajout important de section ou de fonctionnalité.
 const CHANGELOG = [
+  {date: 'Décembre 2026', title: 'Coût annualisé au prorata de présence', tag: 'Gérer', items: [
+    'Coûts du personnel : la vue « Coût annualisé » tient compte des dates d’entrée et de sortie : une personne présente 8 mois sur 12 compte pour 8/12, y compris si elle est sortie. Les taux journalier et mensuel restent inchangés.',
+    'Import de la paie : le bouton « Reprendre seulement les dates d’entrée » ne touche ni montants ni PDF.',
+  ]},
   {date: 'Décembre 2026', title: 'Date d’entrée lue sur la fiche de paie', tag: 'Gérer', items: [
     'À l’import de la paie, la date d’entrée imprimée sur chaque fiche est reprise dans la fiche de la personne ; une date différente est signalée dans l’aperçu avant d’être remplacée.',
   ]},

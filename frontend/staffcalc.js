@@ -80,6 +80,22 @@ const SC = (() => {
     return best;
   }
 
-  return {refInfo, matchPerson, kindOf, employeeCosts, employeeRealYtd, independentCosts, allocate, payrollByMonth, lastSlip, sortedSlips, extrasMonthly};
+  // Fraction de l'année `year` pendant laquelle la personne est (ou était) présente, d'après ses dates d'entrée / de sortie (jours calendaires) : 1 = année complète.
+  // Inactive sans date de sortie : jusqu'à la fin du mois de sa dernière fiche de salaire de l'année (aucune fiche : 0). Sert à la vue « Coût annualisé » (prorata de présence).
+  function presence(p, year) {
+    const y = +year, ys = Date.UTC(y, 0, 1), ye = Date.UTC(y, 11, 31), t = d => { const [a, b, c] = String(d).slice(0, 10).split('-').map(Number); return Date.UTC(a, b - 1, c); };
+    let a = ys, b = ye;
+    if (p.start) a = Math.max(a, t(p.start));
+    if (p.end) b = Math.min(b, t(p.end));
+    else if (p.active === false) {
+      const regs = sortedSlips(p).filter(x => kindOf(x) === 'regular' && String(x.month).startsWith(String(y)));
+      if (!regs.length) return 0;
+      const [yy, mm] = regs[regs.length - 1].month.split('-').map(Number); b = Math.min(b, Date.UTC(yy, mm, 0));
+    }
+    if (b < a) return 0;
+    return Math.min(1, ((b - a) / 864e5 + 1) / ((ye - ys) / 864e5 + 1));
+  }
+
+  return {presence, refInfo, matchPerson, kindOf, employeeCosts, employeeRealYtd, independentCosts, allocate, payrollByMonth, lastSlip, sortedSlips, extrasMonthly};
 })();
 if (typeof module !== 'undefined') module.exports = SC;

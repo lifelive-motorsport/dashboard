@@ -1,7 +1,7 @@
 // Journal des nouveautés affiché sur la page d'accueil (les plus récentes en premier). À compléter à chaque ajout important de section ou de fonctionnalité.
 const CHANGELOG = [
   {date: 'Décembre 2026', title: 'Brut de référence tiré des fiches de paie', tag: 'Gérer', items: [
-    'Le brut mensuel de référence et les cotisations patronales d’un salarié viennent maintenant toujours de sa dernière fiche de salaire : le champ n’est plus saisissable (sauf brut provisoire sans fiche), donc plus d’écart possible avec les cotisations.',
+    'Le brut mensuel de référence et les cotisations patronales d’un salarié sont maintenant la moyenne de ses fiches de salaire de l’année en cours : le champ n’est plus saisissable (sauf brut provisoire sans fiche), donc plus d’écart possible avec les cotisations ni effet d’un mois creux.',
   ]},
   {date: 'Décembre 2026', title: 'Indépendants : facture d’une année précédente écartée', tag: 'Gérer', items: [
     'Une facture d’honoraires d’une année précédente encodée tardivement (ex. rémunération de janvier 2025 comptabilisée en avril 2026) n’est plus reprise dans les totaux, les mois d’activité ni le coût de l’année : elle reste visible, barrée, avec un avertissement.',

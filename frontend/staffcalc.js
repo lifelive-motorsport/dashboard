@@ -17,14 +17,22 @@ const SC = (() => {
     return {annual, monthly: annual / 12, daily, hourly, adjFactor: adj, dailyAdj: daily / adj, hourlyAdj: hourly / adj};
   }
 
-  function employeeCosts(p, params, socialMonthly = 0) {
-    // Brut et cotisations de référence = dernière fiche de SALAIRE (cotisations réelles de cette fiche, à défaut estimées au taux de la personne) : jamais saisis à la main.
-    // Seule une personne sans aucune fiche de salaire (nouvel engagé) garde un brut provisoire saisi (`brut_override`).
-    const last = lastSlip(p), brut = last ? +last.brut || 0 : (p.brut_override != null ? +p.brut_override : 0);
-    const patronal = (last && last.patronal != null) ? +last.patronal : brut * (+p.patronal_pct || 0) / 100;
+  // Référence d'un salarié = MOYENNE des fiches de SALAIRE de l'année en cours (brut, et cotisations patronales de chaque fiche : réelles, à défaut estimées au taux de la personne) ;
+  // en début d'année, tant qu'aucune fiche de l'année n'existe : la dernière fiche de salaire. Jamais de saisie à la main (sauf brut provisoire d'un nouvel engagé sans aucune fiche).
+  function refInfo(p, year) {
+    const regs = sortedSlips(p).filter(s => kindOf(s) === 'regular'), yr = String(year == null ? new Date().getFullYear() : year);
+    const inYear = regs.filter(s => String(s.month).startsWith(yr)), slips = inYear.length ? inYear : (regs.length ? [regs[regs.length - 1]] : []);
+    const avg = f => slips.reduce((t, s) => t + f(s), 0) / slips.length;
+    return {slips, n: slips.length, from: slips.length ? slips[0].month : null, to: slips.length ? slips[slips.length - 1].month : null, estimated: slips.filter(s => s.patronal == null).length,
+      brut: slips.length ? avg(s => +s.brut || 0) : null, patronal: slips.length ? avg(s => slipPatronal(p, s)) : null};
+  }
+
+  function employeeCosts(p, params, socialMonthly = 0, year) {
+    const ref = refInfo(p, year), brut = ref.n ? ref.brut : (p.brut_override != null ? +p.brut_override : 0);
+    const patronal = ref.n ? ref.patronal : brut * (+p.patronal_pct || 0) / 100, last = ref.n ? ref.slips[ref.slips.length - 1] : null;
     const remunMonthly = brut + patronal, factor = (p.factor != null ? +p.factor : +params.annual_factor) || 13.92, remunAnnual = remunMonthly * factor;
     const recurringAnnual = ((+p.monthly_other || 0) + (+socialMonthly || 0)) * 12, extrasAnnual = extrasMonthly(p) * 12;
-    return {brut, patronal, refMonth: last ? last.month : null, provisional: !last, factor, remunMonthly, remunAnnual, recurringAnnual, extrasAnnual, ...finish(remunAnnual + recurringAnnual + extrasAnnual, p, params)};
+    return {brut, patronal, refMonth: last ? last.month : null, ref, provisional: !ref.n, factor, remunMonthly, remunAnnual, recurringAnnual, extrasAnnual, ...finish(remunAnnual + recurringAnnual + extrasAnnual, p, params)};
   }
 
   // Coût réel d'un salarié depuis le 1er janvier de `year` : somme des fiches (brut + patronal réel ou estimé, primes et pécule compris)
@@ -66,6 +74,6 @@ const SC = (() => {
     return best;
   }
 
-  return {matchPerson, kindOf, employeeCosts, employeeRealYtd, independentCosts, allocate, payrollByMonth, lastSlip, sortedSlips, extrasMonthly};
+  return {refInfo, matchPerson, kindOf, employeeCosts, employeeRealYtd, independentCosts, allocate, payrollByMonth, lastSlip, sortedSlips, extrasMonthly};
 })();
 if (typeof module !== 'undefined') module.exports = SC;

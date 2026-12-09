@@ -12,26 +12,29 @@ def run(expr: str):
 
 def test_employee_costs_annualisation_daily_and_hourly():
     p = {"brut_override": None, "patronal_pct": 25, "monthly_other": 100, "fte": 100, "hours_week": 38,
-         "payslips": [{"month": "2026-01", "brut": 3000}, {"month": "2026-02", "brut": 4000, "patronal": 1000}],
+         "payslips": [{"month": "2026-01", "brut": 3000, "patronal": 600}, {"month": "2026-02", "brut": 4000, "patronal": 1400}],
          "extras": [{"monthly": 300}, {"monthly": 50}]}
-    r = run(f"SC.employeeCosts({json.dumps(p)}, {{annual_factor: 13.92, days_per_year: 220}})")
-    assert r["brut"] == 4000 and r["patronal"] == 1000                                   # dernière fiche : brut et cotisations réelles
-    assert round(r["remunAnnual"], 2) == round(5000 * 13.92, 2) == 69600
+    r = run(f"SC.employeeCosts({json.dumps(p)}, {{annual_factor: 13.92, days_per_year: 220}}, 0, 2026)")
+    assert r["brut"] == 3500 and r["patronal"] == 1000                                   # moyenne des fiches de salaire de l'année : brut et cotisations réelles
+    assert round(r["remunAnnual"], 2) == round(4500 * 13.92, 2) == 62640
     assert r["recurringAnnual"] == 1200 and r["extrasAnnual"] == 4200
-    assert r["annual"] == 69600 + 1200 + 4200 and round(r["monthly"], 2) == round(75000 / 12, 2)
-    assert round(r["daily"], 2) == round(75000 / 220, 2) and round(r["hourly"], 2) == round(75000 / 220 / 7.6, 2)
+    assert r["annual"] == 62640 + 1200 + 4200 and round(r["monthly"], 2) == round(68040 / 12, 2)
+    assert round(r["daily"], 2) == round(68040 / 220, 2) and round(r["hourly"], 2) == round(68040 / 220 / 7.6, 2)
 
 
-def test_reference_brut_comes_from_the_last_salary_payslip_never_from_a_manual_value():
-    # Une valeur « brut de référence » encore stockée est ignorée dès qu'il existe une fiche de salaire ; les cotisations sont celles de la fiche (réelles), sinon estimées.
-    p = {"brut_override": 2000, "patronal_pct": 25, "monthly_other": 0, "fte": 50, "hours_week": 38, "payslips": [{"month": "2026-03", "brut": 3000, "patronal": 700}], "extras": []}
-    r = run(f"SC.employeeCosts({json.dumps(p)}, {{annual_factor: 13.92, days_per_year: 220}})")
-    assert r["brut"] == 3000 and r["patronal"] == 700 and r["refMonth"] == "2026-03" and r["provisional"] is False
-    assert round(r["daily"], 2) == round(3700 * 13.92 / 110, 2)                          # mi-temps : 110 jours
-    p["payslips"] = [{"month": "2026-03", "brut": 3000}]                                 # cotisations absentes de la fiche : estimées à 25 %
-    assert run(f"SC.employeeCosts({json.dumps(p)}, {{annual_factor: 13.92, days_per_year: 220}})")["patronal"] == 750
-    p["payslips"] = [{"month": "2026-05", "kind": "bonus", "brut": 9999, "patronal": 1}]  # une prime n'est jamais la référence : sans fiche de salaire, brut provisoire saisi
-    r = run(f"SC.employeeCosts({json.dumps(p)}, {{annual_factor: 13.92, days_per_year: 220}})")
+def test_reference_is_the_average_of_this_years_salary_payslips_never_a_manual_value():
+    # Une valeur « brut de référence » encore stockée est ignorée dès qu'il existe une fiche de salaire ; cotisations : celles des fiches (réelles), sinon estimées fiche par fiche.
+    cp = {"annual_factor": 13.92, "days_per_year": 220}
+    p = {"brut_override": 2000, "patronal_pct": 25, "monthly_other": 0, "fte": 50, "hours_week": 38, "extras": [],
+         "payslips": [{"month": "2025-12", "brut": 9000, "patronal": 9}, {"month": "2026-01", "brut": 3000, "patronal": 700}, {"month": "2026-02", "brut": 3200}, {"month": "2026-03", "kind": "bonus", "brut": 9999, "patronal": 1}]}
+    r = run(f"SC.employeeCosts({json.dumps(p)}, {json.dumps(cp)}, 0, 2026)")
+    assert r["brut"] == 3100 and r["patronal"] == (700 + 3200 * 0.25) / 2 and r["provisional"] is False     # 2025 et la prime ne comptent pas ; la 2e fiche sans cotisations : estimée à 25 %
+    assert r["ref"]["n"] == 2 and r["ref"]["from"] == "2026-01" and r["ref"]["to"] == "2026-02" and r["ref"]["estimated"] == 1
+    assert round(r["daily"], 2) == round((3100 + 750) * 13.92 / 110, 2)                  # mi-temps : 110 jours
+    r = run(f"SC.employeeCosts({json.dumps(p)}, {json.dumps(cp)}, 0, 2027)")              # début d'année : aucune fiche de 2027, on prend la dernière fiche de salaire
+    assert r["brut"] == 3200 and r["refMonth"] == "2026-02"
+    p["payslips"] = [{"month": "2026-05", "kind": "bonus", "brut": 9999, "patronal": 1}]  # sans fiche de salaire : brut provisoire saisi
+    r = run(f"SC.employeeCosts({json.dumps(p)}, {json.dumps(cp)}, 0, 2026)")
     assert r["brut"] == 2000 and r["patronal"] == 500 and r["provisional"] is True
 
 

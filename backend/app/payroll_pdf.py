@@ -100,10 +100,17 @@ def _parse_page(page) -> dict | None:
                 cand = min(row2, key=lambda w: abs(_cx(w) - _cx(nettow)), default=None)
                 if cand is not None and abs(_cx(cand) - _cx(nettow)) < 25:
                     net = _num(cand[4])
+    # Date d'entrée imprimée sur la fiche (« Eintrittsdatum 05/01/2026 », à défaut « Beschäftigung: 05/01/2026 »)
+    start = None
+    for pat in (r"Eintrittsdatum\s*(\d{2})/(\d{2})/(\d{4})", r"Besch\w*ftigung:?\s*(\d{2})/(\d{2})/(\d{4})"):
+        m2 = re.search(pat, text, re.I)
+        if m2:
+            start = f"{m2.group(3)}-{m2.group(2)}-{m2.group(1)}"
+            break
     brut = vals["brut"] or vals["brut_lss"] or 0.0                   # pécule de vacances : la colonne « BRUTTO » est vide, le brut soumis à l'ONSS est dans « BRUTTO LSS »
     non_lss = vals["non_lss"] or 0.0
     return {"name": name, "title": title, "kind": kind, "month": month, "brut_lss": brut, "non_lss": non_lss, "brut": round(brut + non_lss, 2),
-            "patronal": vals["lss_er"] or 0.0, "net": net}
+            "patronal": vals["lss_er"] or 0.0, "net": net, "start": start}
 
 
 def _ledger(doc) -> dict | None:

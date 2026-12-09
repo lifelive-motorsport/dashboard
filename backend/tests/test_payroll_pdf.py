@@ -11,7 +11,7 @@ from app import payroll_pdf
 SC = Path(__file__).resolve().parents[2] / "frontend" / "staffcalc.js"
 
 
-def _page(doc, name, title, row1, row2, period="01/10/2026 31/10/2026"):
+def _page(doc, name, title, row1, row2, start=None, period="01/10/2026 31/10/2026"):
     p = doc.new_page(width=595, height=842)
     def put(x, top, s):
         p.insert_text((x, top + 8), s, fontsize=8)
@@ -26,6 +26,9 @@ def _page(doc, name, title, row1, row2, period="01/10/2026 31/10/2026"):
         put(x, 585, s)
     for x, s in row1:
         put(x, 597, s)
+    if start:
+        put(60, 700, "Eintrittsdatum")
+        put(300, 700, start)
     for x, s in ((31, "NICHT"), (54, "STEUERB.+"), (98, "NICHT"), (120, "STEUERB.-"), (176, "NETTO"), (230, "NATURAL"), (495, "NETTO")):
         put(x, 622, s)
     for x, s in row2:
@@ -36,7 +39,7 @@ def _pdf():
     d = pymupdf.open()
     _page(d, "DUPONT MARIE ANNE", "LOHN 10/2026",
           [(52, "2500,00"), (115, "2500,00"), (176, "2700,00"), (245, "326,00"), (311, "900,00"), (382, "0,00"), (434, "2100,00"), (511, "410,00")],
-          [(56, "500,00"), (126, "20,00"), (176, "2000,00")])
+          [(56, "500,00"), (126, "20,00"), (176, "2000,00")], start="05/01/2026")
     _page(d, "MARTIN PIERRE", "LOHN 10/2026",                                                    # une part non soumise à l'ONSS
           [(52, "2000,00"), (115, "2000,00"), (176, "2160,00"), (245, "290,00"), (311, "750,00"), (382, "300,00"), (434, "2050,00")],
           [(56, "40,00"), (126, "15,00"), (176, "1800,00")])
@@ -67,6 +70,7 @@ def test_parse_pages_columns_kinds_and_pdf_split():
     assert (b["kind"], b["month"], b["brut"], b["net"]) == ("bonus", "2026-12", 2200.0, 1100.0)     # prime de fin d'année : mois lu dans la période
     v = by["ROUX CLAIRE"]
     assert (v["month"], v["brut"], v["non_lss"], v["patronal"], v["net"]) == ("2026-06", 3250.0, 250.0, 0.0, 1600.0)      # 3 000 (soumis) + 250 (hors ONSS)
+    assert m["start"] == "2026-01-05" and a["start"] is None                                 # date d'entrée lue sur la fiche quand elle y figure
     one = pymupdf.open(stream=base64.b64decode(m["pdf"]), filetype="pdf")
     assert one.page_count == 1 and "DUPONT" in one[0].get_text()                            # la page de la personne, seule
 

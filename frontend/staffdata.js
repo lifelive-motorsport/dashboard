@@ -398,8 +398,10 @@ async function sdFillFromPdf(p, slip, f) {
     return same ? 'PDF joint : les montants de la fiche concordent avec le PDF.' : `PDF joint, mais la fiche contient déjà d’autres montants : PDF brut ${sdEur2(row.brut)}, cotisations ${sdEur2(row.patronal)}, net ${row.net == null ? '–' : sdEur2(row.net)}. Rien n’a été écrasé.`;
   }
   slip.brut = row.brut; slip.patronal = row.patronal; slip.net = row.net;
+  let startMsg = '';
+  if (row.start && p.start !== row.start) { startMsg = p.start ? ` Date d’entrée remplacée : ${fmtDate(row.start)} (était ${fmtDate(p.start)}).` : ` Date d’entrée reprise : ${fmtDate(row.start)}.`; p.start = row.start; }
   if (row.non_lss && p.in_payroll !== false) slip.note = `Dont ${sdEur2(row.non_lss)} non soumis à l’ONSS (paie du secrétariat)`;
-  return `PDF lu : brut ${sdEur2(row.brut)}, cotisations patronales ${sdEur2(row.patronal)}, net ${row.net == null ? '–' : sdEur2(row.net)} : cliquez sur « Enregistrer » pour les conserver.`;
+  return `PDF lu : brut ${sdEur2(row.brut)}, cotisations patronales ${sdEur2(row.patronal)}, net ${row.net == null ? '–' : sdEur2(row.net)} : cliquez sur « Enregistrer » pour les conserver.${startMsg}`;
 }
 
 async function sdImport(el) {
@@ -497,12 +499,21 @@ function sdPayStatus(r) {
   if (!s) return ['', 'Nouvelle fiche'];
   return Math.abs((+s.brut || 0) - r.brut) < 0.01 && Math.abs(((s.patronal == null ? 0 : +s.patronal)) - r.patronal) < 0.01 && Math.abs((+s.net || 0) - (r.net || 0)) < 0.01 ? ['', 'Déjà saisie, identique'] : ['adj', 'Remplace la fiche existante'];
 }
+// Date d'entrée imprimée sur la fiche de paie : reprise dans la fiche de la personne si elle est vide ou différente (remplacement signalé).
+function sdPayStart(r) {
+  if (!r.start) return '';
+  const p = r.pid && sdPerson(r.pid);
+  if (!p) return ` <small class="na">· entrée ${esc(fmtDate(r.start))}</small>`;
+  if (!p.start) return ` <small class="na">· entrée ${esc(fmtDate(r.start))} : sera reprise dans la fiche</small>`;
+  if (p.start === r.start) return ` <small class="na">· entrée ${esc(fmtDate(r.start))} ✓</small>`;
+  return ` <small class="neg">· entrée ${esc(fmtDate(r.start))} sur la fiche de paie, ${esc(fmtDate(p.start))} dans la fiche : sera remplacée</small>`;
+}
 function sdPayPanel() {
   const pay = sd.pay; if (!pay) return '';
   const people = sdPeople('salarie');
   const rows = pay.rows.map((r, i) => { const [cls, st] = sdPayStatus(r);
     return `<tr><td><input type="checkbox" data-sd-pay="inc" data-i="${i}"${r.include ? ' checked' : ''}${r.pid && r.kind ? '' : ' disabled'}></td>
-      <td><b>${esc(r.name)}</b><br><select class="sdin" data-sd-pay="pid" data-i="${i}"><option value="">— Choisir la personne —</option>${people.map(p => `<option value="${esc(p.id)}"${p.id === r.pid ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></td>
+      <td><b>${esc(r.name)}</b>${sdPayStart(r)}<br><select class="sdin" data-sd-pay="pid" data-i="${i}"><option value="">— Choisir la personne —</option>${people.map(p => `<option value="${esc(p.id)}"${p.id === r.pid ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></td>
       <td><select class="sdin" data-sd-pay="kind" data-i="${i}"><option value="">— Choisir —</option>${Object.entries(SD_SLIP_KINDS).map(([k, l]) => `<option value="${k}"${k === r.kind ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select><br><input type="month" class="sdin" data-sd-pay="month" data-i="${i}" value="${esc(r.month || '')}"></td>
       <td>${sdEur2(r.brut)}${r.non_lss ? `<br><small class="na">dont ${sdEur2(r.non_lss)} hors ONSS</small>` : ''}</td><td>${sdEur2(r.patronal)}</td><td>${r.net == null ? '–' : sdEur2(r.net)}</td><td><span class="${cls === 'bad' ? 'neg' : cls === 'adj' ? 'na' : ''}">${esc(st)}</span></td></tr>`; });
   // Contrôle : brut + patronal des salariés (hors gérant) face aux comptes 620 / 621 de la feuille comptable du secrétariat ; gérant face au compte 618
@@ -528,6 +539,7 @@ async function sdPayApply() {
     let s = p.payslips.find(x => x.month === r.month && SC.kindOf(x) === r.kind);
     if (!s) { s = {month: r.month, kind: r.kind, brut: 0, patronal: null, net: null, other: 0, note: '', file: null}; p.payslips.push(s); }
     s.brut = r.brut; s.patronal = r.patronal; s.net = r.net;
+    if (r.start) p.start = r.start;
     if (r.non_lss && p.in_payroll !== false) s.note = `Dont ${sdEur2(r.non_lss)} non soumis à l’ONSS (paie du secrétariat)`;
     n++;
     if (sd.upload && r.pdf) {

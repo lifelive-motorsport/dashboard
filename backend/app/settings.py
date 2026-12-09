@@ -119,6 +119,7 @@ LEAVE_CALENDAR_ID = os.getenv("LEAVE_CALENDAR_ID", "")              # agenda Goo
 SCHEDULER_LOCATION = os.getenv("SCHEDULER_LOCATION", "europe-west1")      # région des déclencheurs Cloud Scheduler (état affiché au Super User)
 
 # Contrôle de la saisie comptable (backend/app/controls.py) : jours relus à chaque passage et destinataires du récapitulatif hebdomadaire (vide = les Super Users)
+MAIL_FROM_NAME = os.getenv("MAIL_FROM_NAME", "Logbook · Lifelive Motorsport")      # nom d'expéditeur des e-mails (vide = adresse seule : Gmail affiche alors la partie avant le @)
 CONTROL_DAYS = int(os.getenv("CONTROL_DAYS", "0"))                  # 0 = depuis le 1er janvier (au moins 30 jours) ; sinon nombre de jours relus
 CONTROL_RECIPIENTS = _list("CONTROL_RECIPIENTS")
 CONTROL_SERVICE_WORDS = os.getenv("CONTROL_SERVICE_WORDS", r"transport|freight|fret|shipping|livraison|delivery|\bport\b|carriage")     # lignes jamais comparées « marchandise / service » (insensible à la casse)

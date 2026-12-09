@@ -423,3 +423,20 @@ def test_staff_costs_readable_by_granted_category(monkeypatch):
     monkeypatch.setattr(settings, "XC_ONLY_EMAILS", [])
     users.invalidate()
     users.store().put([], "t"); users.invalidate()
+
+
+def test_mail_sender_has_a_display_name(monkeypatch):
+    from app import gauth
+    sent = {}
+    class R:
+        status_code = 200
+    class S:
+        def post(self, url, json=None, timeout=0):
+            import base64
+            sent["raw"] = base64.urlsafe_b64decode(json["raw"]).decode()
+            return R()
+    monkeypatch.setattr(mailer, "enabled", lambda: True)
+    monkeypatch.setattr(gauth, "session", lambda scopes: S())
+    monkeypatch.setattr(settings, "GOOGLE_DELEGATED_USER", "logbook@lifelive-motorsport.com")
+    mailer.send("a@b.c", "Sujet", "Corps")
+    assert "logbook@lifelive-motorsport.com" in sent["raw"] and "Lifelive Motorsport" in sent["raw"].split("From:")[1].split("\n")[0] or "=?utf-8?" in sent["raw"].split("From:")[1].split("\n")[0]

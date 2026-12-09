@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import logging
 from email.message import EmailMessage
+from email.utils import formataddr
 
 from . import gauth, settings
 
@@ -24,7 +25,7 @@ def send(to: str, subject: str, body: str, reply_to: str = "", attachments: list
         return
     msg = EmailMessage()
     msg["To"] = to
-    msg["From"] = settings.GOOGLE_DELEGATED_USER
+    msg["From"] = formataddr((settings.MAIL_FROM_NAME, settings.GOOGLE_DELEGATED_USER)) if settings.MAIL_FROM_NAME else settings.GOOGLE_DELEGATED_USER      # nom affiché chez les destinataires
     msg["Subject"] = subject
     if reply_to:
         msg["Reply-To"] = reply_to

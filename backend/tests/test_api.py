@@ -873,3 +873,14 @@ def test_staff_payslip_kinds_one_per_type_and_month():
     assert staff.Files.key("p1", "2026-12", "bonus") == "payslips/p1/2026-12-bonus.pdf"
     merged, _ = staff.merge_import({"params": {}, "people": [{**base, "payslips": [{"month": "2026-12", "brut": 1}]}]}, {"params": {}, "people": [{**base, "payslips": [{"month": "2026-12", "kind": "bonus", "brut": 2}]}]})
     assert sorted((s["month"], s["kind"]) for s in merged["people"][0]["payslips"]) == [("2026-12", "bonus"), ("2026-12", "regular")]
+
+
+def test_staff_accounting_returns_entries_with_links(monkeypatch):
+    from starlette.testclient import TestClient
+    from app import settings
+    from app.main import app
+    monkeypatch.setattr(settings, "ODOO_PUBLIC_URL", "https://odoo.example")
+    j = TestClient(app).get("/api/staff/accounting?year=2026").json()
+    e = j["entries"][0]
+    assert {"date", "move", "journal", "label", "account", "amount", "kind", "link"} <= set(e)
+    assert e["link"].startswith("https://odoo.example/odoo/action-")

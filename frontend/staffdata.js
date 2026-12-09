@@ -162,6 +162,24 @@ function sdMatchRows(pay, accM) {
     return `<tr><td>${m}${am !== m ? ` <small class="na">(écritures de ${am})</small>` : ''}</td><td>${sdEur2(mine)}</td><td>${sdEur2(acc)}</td><td class="${Math.abs(diff) < 1 ? '' : 'neg'}">${sdEur2(diff)}</td></tr>`; }).filter(Boolean);
   return {rows, tp, ta};
 }
+// Détail des écritures Odoo (comptes de rémunération et gérant) pour les mois qui ne collent pas : pièces, journal, libellé, compte, montant, et ce que les fiches de ce mois contiennent.
+function sdEntriesDetail(m, g) {
+  const a = sd.acc, ent = (a && a.entries) || [];
+  if (!ent.length) return '';
+  const cur = new Date().toISOString().slice(0, 7), months = [...new Set(ent.map(e => e.date.slice(0, 7)))].sort();
+  const badMonths = new Set();
+  [m, g].forEach(r => r && r.rows.forEach(row => { const mm = /<td>(\d{4}-\d{2})/.exec(row); const dm = /<td class="neg">/.test(row); if (mm && dm) { badMonths.add(mm[1]); const [y, mo] = mm[1].split('-').map(Number); badMonths.add(mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`); } }));      // le mois et le suivant (les écritures de paie sont souvent passées le mois d'après)
+  const slipsOf = (mo, outside) => (sd.doc.people || []).filter(p => p.kind === 'salarie' && (p.in_payroll === false) === outside).flatMap(p => SC.sortedSlips(p).filter(s => s.month === mo).map(s => ({p, s})));
+  const block = (mo) => {
+    const rows = ent.filter(e => e.date.slice(0, 7) === mo), pay = rows.filter(e => e.kind === 'pay'), dir = rows.filter(e => e.kind === 'director');
+    const tbl = list => list.length ? table(['Date', 'Pièce', 'Journal', 'Libellé', 'Compte', 'Montant'], list.map(e => `<tr><td>${esc(e.date)}</td><td>${e.link ? `<a href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">${esc(e.move)}</a>` : esc(e.move)}</td><td>${esc(e.journal)}</td><td>${esc(e.label)}</td><td>${esc(e.account)}</td><td>${sdEur2(e.amount)}</td></tr>`).concat([`<tr class="tot"><td colspan="5">Total</td><td>${sdEur2(list.reduce((t, e) => t + e.amount, 0))}</td></tr>`]), 'prodtable sdtable') : '<p class="na">Aucune écriture ce mois-là.</p>';
+    const sl = slipsOf(mo, false), sd2 = slipsOf(mo, true);
+    const slipTbl = l => l.length ? `<p class="na"><b>Fiches saisies pour ${esc(mo)}</b> : ${l.map(({p, s}) => `${esc(p.name)}${SC.kindOf(s) === 'regular' ? '' : ' (' + esc(tx(SD_SLIP_KINDS[SC.kindOf(s)])) + ')'} ${sdEur2((+s.brut || 0) + (s.patronal != null ? +s.patronal : (+s.brut || 0) * (+p.patronal_pct || 0) / 100))}`).join(' · ')}</p>` : `<p class="na">Aucune fiche saisie pour ${esc(mo)}.</p>`;
+    return `<details${badMonths.has(mo) ? ' open' : ''}><summary><b>${esc(mo)}</b>${badMonths.has(mo) ? ' <span class="neg">· écart</span>' : ''} <small class="na">${pay.length} écriture(s) de rémunération${dir.length ? ', ' + dir.length + ' du gérant' : ''}</small></summary>
+      ${slipTbl(sl.concat(sd2))}${tbl(pay)}${dir.length ? '<p class="na">Gérant (compte 618) :</p>' + tbl(dir) : ''}</details>`;
+  };
+  return `<details class="sdentries"><summary><b>Détail des écritures Odoo (rémunérations)</b> <small class="na">pour comprendre les écarts : les écritures sont regroupées par pièce et par compte ; les mois en écart s'ouvrent d'eux-mêmes</small></summary>${months.map(block).join('')}</details>`;
+}
 function sdControl() {
   const a = sd.acc;
   if (!a) return '<p class="na loading">Chargement des données comptables…</p>';
@@ -170,12 +188,13 @@ function sdControl() {
   const tbl = (r, label) => r.rows.length ? table(['Mois', 'Fiches de paie (brut + patronal)', label, 'Écart'], r.rows.concat([`<tr class="tot"><td>Total</td><td>${sdEur2(r.tp)}</td><td>${sdEur2(r.ta)}</td><td>${sdEur2(r.tp - r.ta)}</td></tr>`]), 'prodtable sdtable') : '<p class="na">Aucune donnée à comparer pour ' + SD_YEAR + '.</p>';
   let out = tbl(m, `Comptabilité (comptes ${esc((a.pay_prefixes || []).join(', '))})`);
   const d = a.director, outside = SC.payrollByMonth(sd.doc.people, true);
+  let g = null;
   if (d && Object.keys(outside).length) {
-    const g = sdMatchRows(outside, d.pay_by_month || {}), soc = Object.values(d.social_by_month || {}).reduce((t, v) => t + v, 0);
+    g = sdMatchRows(outside, d.pay_by_month || {}); const soc = Object.values(d.social_by_month || {}).reduce((t, v) => t + v, 0);
     out += `<h4 class="sub">Gérant / administrateur</h4>` + tbl(g, `Comptabilité (comptes ${esc((d.pay_accounts || []).join(', '))})`)
       + `<small class="na">Cotisations sociales de l’administrateur payées par la société (comptes ${esc((d.social_accounts || []).join(', '))}) : ${sdEur2(soc)} depuis le 1er janvier, ajoutées à son coût annualisé (moyenne mensuelle × 12).</small>`;
   }
-  return out + `<small class="na">Compare, mois par mois, la rémunération des fiches de paie saisies (salariés) avec les écritures comptables des comptes de rémunération. Le mois en cours n'est pas comparé ; une paie dont les écritures sont datées du mois suivant est rapprochée de celles-ci (mention « écritures de … »). Les personnes dont la rémunération n'est pas en 620/621 (case décochée dans leur fiche, ex. le gérant) sont comparées à part. Un écart peut venir d'un pécule ou d'une prime comptabilisés autrement, ou d'une fiche manquante. Autres charges de personnel en comptabilité (hors rémunération) : ${sdEur2(Object.values(a.other_by_month || {}).reduce((t, v) => t + v, 0))}.</small>`;
+  return out + sdEntriesDetail(m, g) + `<small class="na">Compare, mois par mois, la rémunération des fiches de paie saisies (salariés) avec les écritures comptables des comptes de rémunération. Le mois en cours n'est pas comparé ; une paie dont les écritures sont datées du mois suivant est rapprochée de celles-ci (mention « écritures de … »). Les personnes dont la rémunération n'est pas en 620/621 (case décochée dans leur fiche, ex. le gérant) sont comparées à part. Un écart peut venir d'un pécule ou d'une prime comptabilisés autrement, ou d'une fiche manquante. Autres charges de personnel en comptabilité (hors rémunération) : ${sdEur2(Object.values(a.other_by_month || {}).reduce((t, v) => t + v, 0))}.</small>`;
 }
 
 function sdDrawSource() {

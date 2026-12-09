@@ -780,7 +780,10 @@ def get_payslip(person: str, month: str, kind: str = "regular", _user: str = Dep
 @app.get("/api/staff/accounting")
 def staff_accounting(year: int = Query(..., ge=2000, le=2100), _user: str = Depends(staff_reader)):
     try:
-        return provider().staff_accounting(year)
+        out = provider().staff_accounting(year)
+        for e in out.get("entries") or []:                       # lien vers la pièce dans Odoo
+            e["link"] = controls.move_link({"move_id": e.get("move_id")})
+        return out
     except Exception:
         log.exception("Charges de personnel indisponibles")
         return {"unavailable": "Données comptables momentanément indisponibles."}

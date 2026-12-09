@@ -156,7 +156,12 @@ class DemoProvider:
         acc = [{"code": "620000", "name": "Rémunérations", "pay": True, "by_month": {m: round(v * .75) for m, v in pay.items()}, "total": round(sum(pay.values()) * .75)},
                {"code": "621000", "name": "Cotisations patronales", "pay": True, "by_month": {m: round(v * .25) for m, v in pay.items()}, "total": round(sum(pay.values()) * .25)},
                {"code": "623000", "name": "Autres frais de personnel", "pay": False, "by_month": other, "total": sum(other.values())}]
-        return {"year": year, "pay_prefixes": ["620", "621"], "accounts": acc, "pay_by_month": pay, "other_by_month": other,
+        entries = []
+        for i, m in enumerate(months):
+            for code, share, label in (("620200", .35, "Lohn Angestellte"), ("620300", .40, "Lohn Arbeiter"), ("621000", .25, "L.S.S.-Arbeitgeber")):
+                entries.append({"date": f"{m}-28", "move_id": 100 + i, "move": f"MISC/{m[:4]}/{m[5:]}/0001", "journal": "Paie", "label": label, "account": code, "kind": "pay", "amount": round(pay[m] * share, 2)})
+            entries.append({"date": f"{m}-28", "move_id": 100 + i, "move": f"MISC/{m[:4]}/{m[5:]}/0001", "journal": "Paie", "label": "Lohn-Betriebsleitung", "account": "618000", "kind": "director", "amount": 3130.0})
+        return {"year": year, "pay_prefixes": ["620", "621"], "accounts": acc, "pay_by_month": pay, "other_by_month": other, "entries": entries,
                 "director": {"pay_accounts": ["618000"], "social_accounts": ["618001"], "pay_by_month": {m: 3130 for m in months}, "social_by_month": {m: 900 for m in months}}}
 
     def expenses_lines(self, year: int) -> list[dict]:

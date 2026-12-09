@@ -1,5 +1,8 @@
 // Journal des nouveautés affiché sur la page d'accueil (les plus récentes en premier). À compléter à chaque ajout important de section ou de fonctionnalité.
 const CHANGELOG = [
+  {date: 'Décembre 2026', title: 'Contrôle de la paie : détail des écritures Odoo', tag: 'Gérer', items: [
+    'Sous le tableau « Contrôle avec la comptabilité », le détail des écritures Odoo de rémunération (pièce avec lien, journal, libellé, compte, montant) mois par mois, avec les fiches saisies du mois : les mois en écart s’ouvrent d’eux-mêmes.',
+  ]},
   {date: 'Décembre 2026', title: 'Import de la paie du secrétariat social', tag: 'Gérer', items: [
     'Coûts du personnel › Données source › « Importer la paie (PDF) » : on dépose le PDF de paie (ou le ZIP du secrétariat), Logbook lit le brut, les cotisations patronales et le net de chaque personne, reconnaît les noms et propose un aperçu.',
     'Contrôle avec la feuille comptable du secrétariat (comptes 620 / 621 et gérant 618), puis la page de chaque personne est jointe comme PDF de sa fiche ; salaire, pécule de vacances ou prime de fin d’année au choix.',

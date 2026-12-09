@@ -579,8 +579,15 @@ class OdooProvider:
         620 et 621) sert à contrôler les fiches de paie. Lecture seule."""
         lines = self._call("account.move.line", "search_read",
                            domain=[("parent_state", "=", "posted"), ("date", ">=", f"{year}-01-01"), ("date", "<=", f"{year}-12-31"),
-                                   ("account_id.code", "=like", "62%")], fields=["date", "balance", "account_id"])
+                                   ("account_id.code", "=like", "62%")], fields=["date", "balance", "account_id", "move_id", "journal_id", "name"])
         accounts: dict[str, dict] = {}
+        entries: dict[tuple, dict] = {}                      # détail des écritures de rémunération, regroupées par pièce et par compte (pour comprendre les écarts avec les fiches)
+
+        def _entry(ln, code, kind):
+            mv = ln.get("move_id") or [None, ""]
+            e = entries.setdefault((mv[0], code), {"date": str(ln["date"])[:10], "move_id": mv[0], "move": mv[1], "journal": (ln.get("journal_id") or [None, ""])[1], "label": str(ln.get("name") or "")[:120], "account": code, "kind": kind, "amount": 0.0})
+            e["amount"] += float(ln["balance"] or 0.0)
+            e["date"] = min(e["date"], str(ln["date"])[:10])
         pay: dict[str, float] = {}
         other: dict[str, float] = {}
         for ln in lines:
@@ -593,20 +600,25 @@ class OdooProvider:
             a["total"] += amt
             tgt = pay if a["pay"] else other
             tgt[m] = tgt.get(m, 0.0) + amt
+            if a["pay"]:
+                _entry(ln, code, "pay")
         director = {"pay_accounts": settings.STAFF_DIRECTOR_PAY, "social_accounts": settings.STAFF_DIRECTOR_SOCIAL, "pay_by_month": {}, "social_by_month": {}}
         codes = settings.STAFF_DIRECTOR_PAY + settings.STAFF_DIRECTOR_SOCIAL
         if codes:
             dl = self._call("account.move.line", "search_read",
                             domain=[("parent_state", "=", "posted"), ("date", ">=", f"{year}-01-01"), ("date", "<=", f"{year}-12-31"), ("account_id.code", "in", codes)],
-                            fields=["date", "balance", "account_id"])
+                            fields=["date", "balance", "account_id", "move_id", "journal_id", "name"])
             for ln in dl:
                 code, _ = self._code_name(ln["account_id"][1])
+                if code in settings.STAFF_DIRECTOR_PAY:
+                    _entry(ln, code, "director")
                 tgt = director["pay_by_month"] if code in settings.STAFF_DIRECTOR_PAY else director["social_by_month"]
                 m = str(ln["date"])[:7]
                 tgt[m] = tgt.get(m, 0.0) + float(ln["balance"] or 0.0)
             director["pay_by_month"] = {m: round(v) for m, v in sorted(director["pay_by_month"].items())}
             director["social_by_month"] = {m: round(v) for m, v in sorted(director["social_by_month"].items())}
-        return {"year": year, "pay_prefixes": settings.STAFF_PAY_PREFIXES, "director": director,
+        detail = sorted(({**e, "amount": round(e["amount"], 2)} for e in entries.values() if abs(e["amount"]) >= 0.005), key=lambda e: (e["date"], e["move"], e["account"]))
+        return {"year": year, "pay_prefixes": settings.STAFF_PAY_PREFIXES, "director": director, "entries": detail,
                 "accounts": [{**a, "total": round(a["total"]), "by_month": {m: round(v) for m, v in a["by_month"].items()}} for a in sorted(accounts.values(), key=lambda a: a["code"])],
                 "pay_by_month": {m: round(v) for m, v in sorted(pay.items())}, "other_by_month": {m: round(v) for m, v in sorted(other.items())}}
 

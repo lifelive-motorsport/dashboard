@@ -21,6 +21,19 @@ log = logging.getLogger("dashboard.odoo")
 PNL_PREFIXES = ("602", "603", "604", "700")
 
 
+
+_REF_PERIOD = re.compile(r"(?<!\d)(0?[1-9]|1[0-2])\s*[/.\-]\s*((?:20)?\d{2})(?!\d)")
+
+
+def _ref_period(ref: str, year: int) -> str | None:
+    """Mois de paie indiqué par la référence de la pièce (« Rémunérations 08/26 », « 08/2026 ») : AAAA-MM, à une année près de `year` ; None si elle n'en indique pas."""
+    m = _REF_PERIOD.search(ref or "")
+    if not m:
+        return None
+    y = int(m.group(2))
+    y = y + 2000 if y < 100 else y
+    return f"{y}-{int(m.group(1)):02d}" if abs(y - year) <= 1 else None
+
 class OdooProvider:
     name = "odoo"
 
@@ -579,13 +592,15 @@ class OdooProvider:
         620 et 621) sert à contrôler les fiches de paie. Lecture seule."""
         lines = self._call("account.move.line", "search_read",
                            domain=[("parent_state", "=", "posted"), ("date", ">=", f"{year}-01-01"), ("date", "<=", f"{year}-12-31"),
-                                   ("account_id.code", "=like", "62%")], fields=["date", "balance", "account_id", "move_id", "journal_id", "name"])
+                                   ("account_id.code", "=like", "62%")], fields=["date", "balance", "account_id", "move_id", "journal_id", "name", "ref"])
         accounts: dict[str, dict] = {}
         entries: dict[tuple, dict] = {}                      # détail des écritures de rémunération, regroupées par pièce et par compte (pour comprendre les écarts avec les fiches)
 
         def _entry(ln, code, kind):
             mv = ln.get("move_id") or [None, ""]
-            e = entries.setdefault((mv[0], code), {"date": str(ln["date"])[:10], "move_id": mv[0], "move": mv[1], "journal": (ln.get("journal_id") or [None, ""])[1], "label": str(ln.get("name") or "")[:120], "account": code, "kind": kind, "amount": 0.0})
+            ref = str(ln.get("ref") or "")[:120]
+            e = entries.setdefault((mv[0], code), {"date": str(ln["date"])[:10], "move_id": mv[0], "move": mv[1], "journal": (ln.get("journal_id") or [None, ""])[1], "label": str(ln.get("name") or "")[:120], "ref": ref,
+                                                   "period": _ref_period(ref, year) or str(ln["date"])[:7], "by_ref": bool(_ref_period(ref, year)), "account": code, "kind": kind, "amount": 0.0})
             e["amount"] += float(ln["balance"] or 0.0)
             e["date"] = min(e["date"], str(ln["date"])[:10])
         pay: dict[str, float] = {}
@@ -607,7 +622,7 @@ class OdooProvider:
         if codes:
             dl = self._call("account.move.line", "search_read",
                             domain=[("parent_state", "=", "posted"), ("date", ">=", f"{year}-01-01"), ("date", "<=", f"{year}-12-31"), ("account_id.code", "in", codes)],
-                            fields=["date", "balance", "account_id", "move_id", "journal_id", "name"])
+                            fields=["date", "balance", "account_id", "move_id", "journal_id", "name", "ref"])
             for ln in dl:
                 code, _ = self._code_name(ln["account_id"][1])
                 if code in settings.STAFF_DIRECTOR_PAY:
@@ -617,8 +632,16 @@ class OdooProvider:
                 tgt[m] = tgt.get(m, 0.0) + float(ln["balance"] or 0.0)
             director["pay_by_month"] = {m: round(v) for m, v in sorted(director["pay_by_month"].items())}
             director["social_by_month"] = {m: round(v) for m, v in sorted(director["social_by_month"].items())}
-        detail = sorted(({**e, "amount": round(e["amount"], 2)} for e in entries.values() if abs(e["amount"]) >= 0.005), key=lambda e: (e["date"], e["move"], e["account"]))
-        return {"year": year, "pay_prefixes": settings.STAFF_PAY_PREFIXES, "director": director, "entries": detail,
+        pay_by_period: dict[str, float] = {}
+        dir_by_period: dict[str, float] = {}
+        for e in entries.values():
+            if not e["period"].startswith(str(year)):
+                continue                                   # paie d'une autre année comptabilisée dans celle-ci : hors du tableau de l'année
+            tgt = pay_by_period if e["kind"] == "pay" else dir_by_period
+            tgt[e["period"]] = tgt.get(e["period"], 0.0) + e["amount"]
+        director["pay_by_period"] = {m: round(v) for m, v in sorted(dir_by_period.items())}
+        detail = sorted(({**e, "amount": round(e["amount"], 2)} for e in entries.values() if abs(e["amount"]) >= 0.005), key=lambda e: (e["period"], e["date"], e["move"], e["account"]))
+        return {"year": year, "pay_by_period": {m: round(v) for m, v in sorted(pay_by_period.items())}, "pay_prefixes": settings.STAFF_PAY_PREFIXES, "director": director, "entries": detail,
                 "accounts": [{**a, "total": round(a["total"]), "by_month": {m: round(v) for m, v in a["by_month"].items()}} for a in sorted(accounts.values(), key=lambda a: a["code"])],
                 "pay_by_month": {m: round(v) for m, v in sorted(pay.items())}, "other_by_month": {m: round(v) for m, v in sorted(other.items())}}
 

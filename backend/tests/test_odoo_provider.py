@@ -909,3 +909,31 @@ def test_partner_infos_returns_job_position_email_phone_and_falls_back_on_refuse
     p._call = call
     assert p.partner_infos([7, 8, 9]) == {7: {"function": "Mécanicien", "email": "julien@garage.be", "phone": ""}, 8: {"function": "", "email": "", "phone": ""}}
     assert len(seen) == 2 and p.partner_infos([]) == {}
+
+
+def test_ref_period_reads_the_payroll_month_in_the_reference():
+    from app.providers.odoo import _ref_period
+    assert _ref_period("Rémunérations 08/26", 2026) == "2026-08"
+    assert _ref_period("Rémunérations 08/2026", 2026) == "2026-08"
+    assert _ref_period("PAIE 12/2025", 2026) == "2025-12"
+    assert _ref_period("Facture 2026/08/12", 2026) is None and _ref_period("", 2026) is None and _ref_period("LOHN 13/2026", 2026) is None
+
+
+def test_staff_accounting_files_entries_by_the_month_of_their_reference(monkeypatch):
+    """Paie d'août comptabilisée le 1er septembre : rangée en août d'après la référence ; sans référence lisible, mois de la date comptable."""
+    monkeypatch.setattr(settings, "STAFF_PAY_PREFIXES", ["620", "621"])
+    monkeypatch.setattr(settings, "STAFF_DIRECTOR_PAY", ["618000"])
+    monkeypatch.setattr(settings, "STAFF_DIRECTOR_SOCIAL", [])
+    p = OdooProvider.__new__(OdooProvider)
+    def ln(date_, code, amt, ref, mid):
+        return {"date": date_, "balance": amt, "account_id": [1, f"{code} Rémunérations"], "move_id": [mid, f"SAL/{mid}"], "journal_id": [9, "Wages"], "name": "", "ref": ref}
+    lines = [ln("2026-09-01", "620200", 5000.0, "Rémunérations 08/26", 1), ln("2026-09-01", "621000", 2000.0, "Rémunérations 08/26", 1), ln("2026-09-01", "618000", 4500.0, "Rémunérations 08/26", 1),
+             ln("2026-10-01", "620200", 5100.0, "Rémunérations 09/26", 2), ln("2026-11-03", "620200", 300.0, "", 3),
+             ln("2026-01-02", "620200", 999.0, "Rémunérations 12/25", 4)]           # paie de 2025 comptabilisée en janvier : hors du tableau de 2026
+    p._call = lambda model, method, **kw: [x for x in lines if (x["account_id"][1][:6] in kw["domain"][-1][2] if kw["domain"][-1][1] == "in" else x["account_id"][1].startswith("62"))]
+    r = p.staff_accounting(2026)
+    assert r["pay_by_period"] == {"2026-08": 7000, "2026-09": 5100, "2026-11": 300}      # août rangé en août (et non en septembre), sans référence : date comptable
+    assert r["pay_by_month"]["2026-09"] == 7000 and "2026-08" not in r["pay_by_month"]    # l'ancien regroupement par date reste disponible
+    e = next(x for x in r["entries"] if x["move_id"] == 1 and x["account"] == "620200")
+    assert (e["period"], e["by_ref"], e["ref"]) == ("2026-08", True, "Rémunérations 08/26")
+    assert r["director"]["pay_by_period"] == {"2026-08": 4500}

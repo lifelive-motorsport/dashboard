@@ -1,6 +1,7 @@
 // Journal des nouveautés affiché sur la page d'accueil (les plus récentes en premier). À compléter à chaque ajout important de section ou de fonctionnalité.
 const CHANGELOG = [
   {date: 'Décembre 2026', title: 'Contrôle de la paie : détail des écritures Odoo', tag: 'Gérer', items: [
+    'Les écritures de paie sont rattachées au mois indiqué dans leur référence Odoo (« Rémunérations 08/26 »), plus à leur date comptable : une paie d’août comptabilisée en septembre est comparée à août.',
     'Sous le tableau « Contrôle avec la comptabilité », le détail des écritures Odoo de rémunération (pièce avec lien, journal, libellé, compte, montant) mois par mois, avec les fiches saisies du mois : les mois en écart s’ouvrent d’eux-mêmes.',
   ]},
   {date: 'Décembre 2026', title: 'Import de la paie du secrétariat social', tag: 'Gérer', items: [

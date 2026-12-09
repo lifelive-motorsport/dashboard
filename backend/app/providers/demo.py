@@ -159,10 +159,10 @@ class DemoProvider:
         entries = []
         for i, m in enumerate(months):
             for code, share, label in (("620200", .35, "Lohn Angestellte"), ("620300", .40, "Lohn Arbeiter"), ("621000", .25, "L.S.S.-Arbeitgeber")):
-                entries.append({"date": f"{m}-28", "move_id": 100 + i, "move": f"MISC/{m[:4]}/{m[5:]}/0001", "journal": "Paie", "label": label, "account": code, "kind": "pay", "amount": round(pay[m] * share, 2)})
-            entries.append({"date": f"{m}-28", "move_id": 100 + i, "move": f"MISC/{m[:4]}/{m[5:]}/0001", "journal": "Paie", "label": "Lohn-Betriebsleitung", "account": "618000", "kind": "director", "amount": 3130.0})
-        return {"year": year, "pay_prefixes": ["620", "621"], "accounts": acc, "pay_by_month": pay, "other_by_month": other, "entries": entries,
-                "director": {"pay_accounts": ["618000"], "social_accounts": ["618001"], "pay_by_month": {m: 3130 for m in months}, "social_by_month": {m: 900 for m in months}}}
+                entries.append({"date": f"{m}-28", "move_id": 100 + i, "move": f"MISC/{m[:4]}/{m[5:]}/0001", "journal": "Paie", "label": label, "ref": f"Rémunérations {m[5:]}/{m[2:4]}", "period": m, "by_ref": True, "account": code, "kind": "pay", "amount": round(pay[m] * share, 2)})
+            entries.append({"date": f"{m}-28", "move_id": 100 + i, "move": f"MISC/{m[:4]}/{m[5:]}/0001", "journal": "Paie", "label": "Lohn-Betriebsleitung", "ref": f"Rémunérations {m[5:]}/{m[2:4]}", "period": m, "by_ref": True, "account": "618000", "kind": "director", "amount": 3130.0})
+        return {"year": year, "pay_prefixes": ["620", "621"], "accounts": acc, "pay_by_month": pay, "pay_by_period": pay, "other_by_month": other, "entries": entries,
+                "director": {"pay_accounts": ["618000"], "social_accounts": ["618001"], "pay_by_month": {m: 3130 for m in months}, "pay_by_period": {m: 3130 for m in months}, "social_by_month": {m: 900 for m in months}}}
 
     def expenses_lines(self, year: int) -> list[dict]:
         rnd = random.Random(11)

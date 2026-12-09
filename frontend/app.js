@@ -64,7 +64,7 @@ const PLAN = {
 };
 
 let token = sessionStorage.getItem('idt'), tab = 'total', tabS = 'total', cfg, loginNote = '';
-const route = () => (location.hash.replace(/^#\/?/, '') || 'home/welcome').replace(/^xc\/webshop$/, 'xc/webshop_xc').replace(/^planifier\/resources$/, 'planifier/res_staff').replace(/^others\/controls$/, 'gerer/controls').replace(/^xcvscars(\/.*)?$/, 'overview/xcvscars').replace(/^others\/marketing$/, 'marketing/site').replace(/^expenses\/(xc|cars)$/, 'expenses/rules');   // ancienne adresse
+const route = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || 'home/welcome').replace(/^xc\/webshop$/, 'xc/webshop_xc').replace(/^planifier\/resources$/, 'planifier/res_staff').replace(/^others\/controls$/, 'gerer/controls').replace(/^xcvscars(\/.*)?$/, 'overview/xcvscars').replace(/^others\/marketing$/, 'marketing/site').replace(/^expenses\/(xc|cars)$/, 'expenses/rules');   // ancienne adresse
 const item = key => { const [g, i] = key.split('/'); const grp = MENU.find(m => m[0] === g);
   const it = grp && grp[2].find(x => x[0] === i); return grp && it ? {grp, it} : null; };
 
@@ -740,7 +740,7 @@ function render(force) {
   if (key === 'others/clients' && superUser) { caDraw(); caLoad(); }
   if (key.startsWith('planifier/res_')) { drawResources(); loadResources().then(drawResources); }
   if (key === 'planifier/planning') { plDraw(); plLoad(); }
-  if (key === 'others/users' && superUser) { drawViewAs(); loadViewAs(); }
+  if (key === 'others/users' && superUser) { drawViewAs(); loadViewAs(); crDraw(); crLoad(); }
   if (superUser && (key === 'home/welcome' || key === 'consigner/team')) alertsBanner();
   if (key === 'consigner/leaves' || key === 'consigner/absences') { lvDraw(); lvLoad(); }
   if (key === 'consigner/wall') wlStart();

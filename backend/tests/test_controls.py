@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import timedelta, date, datetime, timezone
 
 from app import controls, mailer, settings
 
@@ -51,19 +51,75 @@ def test_run_tracks_new_open_and_resolved(monkeypatch):
     assert controls.run(p, date(2026, 11, 30))["reopened"] == 1
 
 
-def test_weekly_report_mail(monkeypatch):
+def _fresh(monkeypatch, tag):
     from app import timesheets
-    monkeypatch.setattr(controls, "_coll", timesheets.Coll("control_findings_test2"))
+    monkeypatch.setattr(controls, "_coll", timesheets.Coll("control_findings_" + tag))
+    monkeypatch.setattr(controls, "_scoll", timesheets.Coll("control_settings_" + tag))
+
+
+def test_weekly_report_mail_is_a_summary(monkeypatch):
+    _fresh(monkeypatch, "t2")
     monkeypatch.setattr(settings, "CONTROL_RECIPIENTS", ["md@lifelive-motorsport.com"])
+    monkeypatch.setattr(settings, "PUBLIC_URL", "https://logbook.example")
 
     class P:
         def analytic_lines(self, a, b):
             return [L(vehicle="[Modern Rally] X")]
     controls.run(P(), date(2026, 11, 30))
     mailer.OUTBOX.clear()
-    r = controls.send_report(datetime(2026, 12, 1, tzinfo=timezone.utc))
+    r = controls.send_report(datetime.now(timezone.utc) + timedelta(minutes=1))
     assert r["sent"] == ["md@lifelive-motorsport.com"]
-    assert "FACTU/2026/11/0096" in mailer.OUTBOX[0]["body"] and "1 anomalie" in mailer.OUTBOX[0]["subject"]
+    m = mailer.OUTBOX[0]
+    assert "1 anomalie" in m["subject"] and "Taux de correction" in m["body"]
+    assert "FACTU/2026/11/0096" not in m["body"]                                  # pas de liste de pièces : une synthèse
+    assert "https://logbook.example/#/gerer/controls?rule=vehicle_bu" in m["body"]  # lien vers la catégorie
+
+
+def test_weekly_correction_rate_per_category(monkeypatch):
+    _fresh(monkeypatch, "t3")
+    now = datetime(2026, 12, 10, 12, tzinfo=timezone.utc)
+    d = lambda n: (now - timedelta(days=n)).isoformat()
+    def put(i, rule, first, status="open", resolved=None):
+        controls.coll().put(i, {"id": i, "rule": rule, "status": status, "first_seen": first, "last_seen": first, "resolved_at": resolved, "date": "2026-11-01", "move": i})
+    for k in range(4):                                         # 4 anomalies de TVA ouvertes avant la semaine : 3 corrigées cette semaine
+        put(f"a{k}", "vat_scope", d(20), "resolved" if k < 3 else "open", d(2) if k < 3 else None)
+    put("n1", "vat_scope", d(1))                               # 1 nouvelle
+    put("b1", "old_account", d(20), "resolved", d(10))         # corrigée la semaine précédente (seule anomalie de cette catégorie : 100 %)
+    st = controls.weekly_stats(now)
+    v = st["cats"]["vat_scope"]["week"]
+    assert (v["start"], v["fixed"], v["new"], v["end"], v["rate"]) == (4, 3, 1, 2, 75)
+    o = st["cats"]["old_account"]
+    assert o["week"]["end"] == 0 and o["prev"]["rate"] == 100 and o["prev"]["fixed"] == 1
+    assert st["week"]["rate"] == 75
+
+
+def test_report_is_sent_only_at_the_chosen_slot(monkeypatch):
+    _fresh(monkeypatch, "t4")
+    monkeypatch.setattr(settings, "CONTROL_RECIPIENTS", ["md@lifelive-motorsport.com"])
+    mailer.OUTBOX.clear()
+    assert controls.report_settings()["day"] == 3 and controls.report_settings()["hour"] == 8          # jeudi 08 h par défaut
+    mon = datetime(2026, 12, 7, 7, tzinfo=timezone.utc)                                                # lundi : rien
+    assert controls.send_report_if_due(mon)["due"] is False
+    thu = datetime(2026, 12, 10, 7, 30, tzinfo=timezone.utc)                                           # jeudi 08:30 à Bruxelles
+    assert controls.send_report_if_due(thu)["due"] is True and len(mailer.OUTBOX) == 1
+    assert controls.send_report_if_due(thu + timedelta(hours=1))["due"] is False                       # créneau déjà servi
+    assert controls.send_report_if_due(datetime(2026, 12, 11, 12, tzinfo=timezone.utc))["due"] is False
+    controls.save_report_settings(["md@lifelive-motorsport.com"], 4, 9)                                # vendredi 09 h
+    assert controls.send_report_if_due(datetime(2026, 12, 11, 8, 30, tzinfo=timezone.utc))["due"] is True
+
+
+def test_report_subscription_api(monkeypatch):
+    from starlette.testclient import TestClient
+    from app.main import app
+    _fresh(monkeypatch, "t5")
+    c = TestClient(app)
+    g = c.get("/api/admin/controls/report").json()
+    assert g["day"] == 3 and g["hour"] == 8 and g["days"][3] == "jeudi"
+    assert c.put("/api/admin/controls/report", json={"recipients": ["inconnu@exemple.com"], "day": 1, "hour": 7}).status_code == 400    # pas éligible
+    mail = (g["candidates"] or [{"email": "anonymous"}])[0]["email"]
+    if g["candidates"]:
+        r = c.put("/api/admin/controls/report", json={"recipients": [mail], "day": 1, "hour": 7}).json()
+        assert r["day"] == 1 and r["hour"] == 7 and r["recipients"] == [mail]
 
 
 def test_bu_on_a_sibling_analytic_line_is_not_missing():

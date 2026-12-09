@@ -1,5 +1,9 @@
 // Journal des nouveautés affiché sur la page d'accueil (les plus récentes en premier). À compléter à chaque ajout important de section ou de fonctionnalité.
 const CHANGELOG = [
+  {date: 'Décembre 2026', title: 'Récapitulatif des contrôles Odoo : abonnés, jour et heure', tag: 'Gérer', items: [
+    'L’e-mail hebdomadaire devient une synthèse : anomalies ouvertes, évolution sur 7 jours et taux de correction par catégorie (avec la semaine précédente), chaque catégorie renvoie vers Logbook.',
+    'Le Super User choisit les abonnés, le jour et l’heure d’envoi (jeudi 08 h par défaut) dans Administrer › Équipage.',
+  ]},
   {date: 'Décembre 2026', title: 'Coûts du personnel, frais généraux et véhicules dans « Gérer »', tag: 'Gérer', items: [
     'Les trois sections quittent les tableaux de bord et rejoignent le chapitre « Gérer » ; les cases déjà cochées pour les catégories sont conservées.',
     'Une catégorie qui a coché une page de « Coûts du personnel » lit désormais les coûts du personnel et la marge nette (lecture seule) ; la modification et les fiches de paie restent aux administrateurs.',

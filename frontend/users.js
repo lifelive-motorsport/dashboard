@@ -9,7 +9,7 @@ const usRoleLabel = r => r === 'super' ? 'Super User' : r === 'admin' ? 'Adminis
 const usPages = () => CHAPTERS.flatMap(c => c.modules.map(m => [m.id, c.label + ' › ' + m.label, modulePages(m).filter(p => !SUPER_ONLY.has(p[0])).map(p => [p[0], m.groups ? p[2] + ' › ' + p[1] : p[1]])])).filter(([, , it]) => it.length);
 const usAuth = () => (typeof token !== 'undefined' && token) ? {Authorization: 'Bearer ' + token} : {};
 
-function usersBlocks() { return [{static: '<section class="block" data-bid="viewas"><div class="block-head"><h3>Se connecter en tant que…</h3></div><div class="block-body" id="viewas-view"><p class="na loading">Chargement…</p></div></section>'}, {static: '<section class="block" data-bid="users"><div class="block-head"><h3>Utilisateurs et rôles</h3></div><div class="block-body" id="users-view"><p class="na loading">Chargement…</p></div></section>'}]; }
+function usersBlocks() { return [{static: '<section class="block" data-bid="ctrep"><div class="block-head"><h3>Récapitulatif hebdomadaire des contrôles Odoo</h3></div><div class="block-body" id="ctrep-view"><p class="na loading">Chargement…</p></div></section>'}, {static: '<section class="block" data-bid="viewas"><div class="block-head"><h3>Se connecter en tant que…</h3></div><div class="block-body" id="viewas-view"><p class="na loading">Chargement…</p></div></section>'}, {static: '<section class="block" data-bid="users"><div class="block-head"><h3>Utilisateurs et rôles</h3></div><div class="block-body" id="users-view"><p class="na loading">Chargement…</p></div></section>'}]; }
 
 async function loadUsers() {
   if (us.dirty) return;                       // des modifications non enregistrées ne sont jamais écrasées par un rechargement (retour sur l'onglet, actualisation automatique)
@@ -117,4 +117,31 @@ document.addEventListener('click', async e => {
     try { await rsCall('/api/session/view-as', {method: 'POST', body: JSON.stringify({email: va.email, write: va.write})}); location.hash = '#/home/welcome'; location.reload(); } catch (err) { alert(err.message); }
   }
   if (e.target.id === 'viewas-quit') { try { await fetch('/api/session/view-as', {method: 'DELETE'}); } catch {} location.reload(); }
+});
+
+// Récapitulatif hebdomadaire des contrôles Odoo (Super User) : abonnés, jour et heure d'envoi (heure de Bruxelles) ; Cloud Scheduler passe chaque heure, Logbook n'envoie qu'au créneau choisi.
+let cr = {d: null, err: null, msg: null, ok: false, busy: false};
+async function crLoad() { try { cr.d = await rsCall('/api/admin/controls/report'); cr.err = null; } catch (e) { cr.err = e.message; } crDraw(); }
+function crDraw() {
+  const el = document.getElementById('ctrep-view'); if (!el) return;
+  if (cr.err) { el.innerHTML = `<p class="neg">${esc(cr.err)}</p>`; return; }
+  if (!cr.d) { el.innerHTML = '<p class="na loading">Chargement…</p>'; return; }
+  const d = cr.d, subs = new Set(d.recipients);
+  el.innerHTML = `<p class="na">Synthèse envoyée par e-mail aux personnes abonnées : totaux, évolution et taux de correction par catégorie, avec un lien vers chaque catégorie dans Logbook. Seuls le Super User et les catégories qui ont coché Gérer › Contrôles Odoo peuvent s'abonner.</p>
+    <div class="sdgrid"><label class="sdfield"><span>Jour d'envoi</span><select class="sdin" id="cr-day">${d.days.map((n, i) => `<option value="${i}"${d.day === i ? ' selected' : ''}>${esc(tx(n))}</option>`).join('')}</select></label>
+    <label class="sdfield"><span>Heure (Bruxelles)</span><select class="sdin" id="cr-hour">${Array.from({length: 24}, (_, h) => `<option value="${h}"${d.hour === h ? ' selected' : ''}>${String(h).padStart(2, '0')} h</option>`).join('')}</select></label></div>
+    <div class="sdfield"><span>Abonnés</span>${d.candidates.map(c => `<label class="chk"><input type="checkbox" class="cr-sub" value="${esc(c.email)}"${subs.has(c.email) ? ' checked' : ''}> <span>${esc(c.name)} <small class="na">${esc(c.email)}</small></span></label>`).join('') || '<p class="na">Aucune personne éligible.</p>'}</div>
+    <div class="sdbar"><button type="button" class="primary" id="cr-save"${cr.busy ? ' disabled' : ''}>Enregistrer</button><button type="button" id="cr-send"${cr.busy ? ' disabled' : ''}>Envoyer maintenant aux abonnés</button>${cr.msg ? `<span class="${cr.ok ? 'na' : 'neg'}">${esc(cr.msg)}</span>` : ''}</div>`;
+  if (typeof i18nNode === 'function' && LANG === 'en') i18nNode(el);
+}
+document.addEventListener('click', async e => {
+  const id = e.target.id; if (id !== 'cr-save' && id !== 'cr-send') return;
+  cr.busy = true; cr.msg = null; crDraw();
+  try {
+    if (id === 'cr-save') {
+      cr.d = await rsCall('/api/admin/controls/report', {method: 'PUT', body: JSON.stringify({day: +document.getElementById('cr-day').value, hour: +document.getElementById('cr-hour').value, recipients: [...document.querySelectorAll('.cr-sub:checked')].map(x => x.value)})});
+      cr.msg = t('Enregistré.'); cr.ok = true;
+    } else { const r = await rsCall('/api/admin/controls/report/send', {method: 'POST', body: '{}'}); cr.msg = t('Envoyé à') + ' ' + r.sent.length + ' ' + t('personne(s).'); cr.ok = true; }
+  } catch (err) { cr.msg = err.message; cr.ok = false; }
+  cr.busy = false; crDraw();
 });

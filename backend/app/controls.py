@@ -315,44 +315,113 @@ def move_link(f: dict) -> str:
     return f"{base}/odoo/action-{act}/{f['move_id']}"
 
 
-def report_text(now: datetime | None = None) -> tuple[str, str]:
+DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+DEFAULT_DAY, DEFAULT_HOUR, SEND_WINDOW_H = 3, 8, 12          # jeudi 08 h (heure de Bruxelles) ; l'envoi reste possible 12 h après l'heure choisie si un passage du planificateur est manqué
+_scoll = None
+
+
+def scoll():
+    global _scoll
+    from . import timesheets
+    _scoll = _scoll or timesheets.Coll("control_settings")
+    return _scoll
+
+
+def report_settings() -> dict:
+    """Abonnés, jour (0 = lundi) et heure du récapitulatif hebdomadaire ; à défaut de réglage : CONTROL_RECIPIENTS ou les Super Users, jeudi 08 h."""
+    from . import users
+    d = scoll().get("report") or {}
+    rec = d.get("recipients")
+    if rec is None:
+        rec = settings.CONTROL_RECIPIENTS or users.supers()
+    day = d.get("day", DEFAULT_DAY)
+    hour = d.get("hour", DEFAULT_HOUR)
+    return {"recipients": sorted({e.lower() for e in rec}), "day": day if isinstance(day, int) and 0 <= day <= 6 else DEFAULT_DAY,
+            "hour": hour if isinstance(hour, int) and 0 <= hour <= 23 else DEFAULT_HOUR, "last_slot": d.get("last_slot", ""), "configured": "recipients" in d}
+
+
+def save_report_settings(recipients: list[str], day: int, hour: int, user: str = "") -> dict:
+    cur = scoll().get("report") or {}
+    scoll().put("report", {**cur, "recipients": sorted({e.strip().lower() for e in recipients if e and "@" in e}), "day": int(day), "hour": int(hour), "updated_by": user, "updated_at": _now().isoformat()})
+    return report_settings()
+
+
+def eligible_recipients() -> list[dict]:
+    """Personnes qui peuvent s'abonner : Super Users et membres d'une catégorie qui a coché Gérer › Contrôles Odoo."""
+    from . import users
+    users.registry()
+    out = {e.lower() for e in users.supers()}
+    for e in users.registry():
+        p = users.pages_of(e)
+        if p is not None and "gerer/controls" in p:
+            out.add(e.lower())
+    return [{"email": e, "name": users.identity(e).get("name", e)} for e in sorted(out)]
+
+
+def _rule_stats(rows: list[dict], rule: str, start: str, end: str) -> dict:
+    """Une catégorie sur [start, end[ : ouvertes au début, nouvelles, corrigées (parmi celles du début), ouvertes à la fin, taux de correction."""
+    mine = [r for r in rows if r.get("rule") == rule]
+    def open_at(r, t):
+        return (r.get("first_seen") or "") < t and (r.get("status") == "open" or (r.get("resolved_at") or "") >= t)
+    begin = [r for r in mine if open_at(r, start)]
+    fixed = [r for r in begin if r.get("status") == "resolved" and start <= (r.get("resolved_at") or "") < end]
+    return {"start": len(begin), "new": sum(1 for r in mine if start <= (r.get("first_seen") or "") < end), "fixed": len(fixed), "end": sum(1 for r in mine if open_at(r, end)),
+            "rate": round(100 * len(fixed) / len(begin)) if begin else None}
+
+
+def weekly_stats(now: datetime | None = None) -> dict:
+    """Par catégorie d'anomalie : la semaine écoulée et la précédente (taux de correction = corrigées ÷ ouvertes en début de semaine)."""
     now = now or _now()
-    week = (now - timedelta(days=7)).isoformat()
+    t0, t1, t2 = now.isoformat(), (now - timedelta(days=7)).isoformat(), (now - timedelta(days=14)).isoformat()
     rows = coll().all()
-    open_ = sorted((r for r in rows if r.get("status") == "open"), key=lambda r: (r["date"], r["move"]), reverse=True)
-    new = [r for r in open_ if r.get("first_seen", "") >= week]
-    done = [r for r in rows if r.get("status") == "resolved" and (r.get("resolved_at") or "") >= week]
-    moves: dict[str, list[dict]] = {}
-    for r in open_:
-        moves.setdefault(r.get("move") or f"ligne {r['line_id']}", []).append(r)
-    subject = f"Logbook — contrôle comptable : {len(open_)} anomalie(s) ouverte(s), {len(new)} nouvelle(s) cette semaine"
-    L = ["Bonjour,", "", "Récapitulatif hebdomadaire du contrôle de saisie Odoo (cohérence compte comptable / axe BU / véhicule, lignes depuis le "
-         f"{since(now.date()).strftime('%d/%m/%Y')}).", "",
-         f"• Anomalies ouvertes : {len(open_)} (sur {len(moves)} pièce(s))", f"• Nouvelles depuis 7 jours : {len(new)}", f"• Corrigées depuis 7 jours : {len(done)}", ""]
-    by_rule = {k: sum(1 for r in open_ if r["rule"] == k) for k in RULES}
-    L += [f"  - {RULES[k]} : {n}" for k, n in by_rule.items() if n]
-    if moves:
-        L += ["", "À corriger dans Odoo :", ""]
-        for i, (name, rs) in enumerate(moves.items()):
-            if i >= 60:
-                L.append(f"… et {len(moves) - 60} autre(s) pièce(s) : voir Logbook › Administrer › Contrôles Odoo.")
-                break
-            r0 = rs[0]
-            L.append(f"{r0['date']}  {name}  {r0.get('partner', '')}" + ("  [nouveau]" if any(x in new for x in rs) else ""))
-            L += [f"    - {r['detail']} ({r['amount']:.2f} €)" for r in rs]
-            if move_link(r0):
-                L.append(f"    {move_link(r0)}")
+    cats = {k: {"label": RULES[k], "week": _rule_stats(rows, k, t1, t0), "prev": _rule_stats(rows, k, t2, t1)} for k in RULES}
+    cats = {k: v for k, v in cats.items() if v["week"]["end"] or v["week"]["start"] or v["week"]["new"] or v["prev"]["start"]}
+    def tot(key):
+        w = {f: sum(v[key][f] for v in cats.values()) for f in ("start", "new", "fixed", "end")}
+        w["rate"] = round(100 * w["fixed"] / w["start"]) if w["start"] else None
+        return w
+    return {"cats": cats, "week": tot("week"), "prev": tot("prev")}
+
+
+def _pct(r) -> str:
+    return "—" if r is None else f"{r} %"
+
+
+def report_text(now: datetime | None = None) -> tuple[str, str]:
+    """Synthèse (pas de liste de pièces) : totaux, évolution et taux de correction par catégorie, avec le lien vers chaque catégorie dans Logbook."""
+    now = now or _now()
+    st = weekly_stats(now)
+    w, pw = st["week"], st["prev"]
+    base = settings.PUBLIC_URL.rstrip("/")
+    diff = w["end"] - w["start"]
+    subject = f"Logbook — contrôle Odoo : {w['end']} anomalie(s) ouverte(s) ({'+' if diff > 0 else ''}{diff} sur 7 jours), taux de correction {_pct(w['rate'])}"
+    L = ["Bonjour,", "", f"Synthèse du contrôle de saisie Odoo, semaine du {(now - timedelta(days=7)).astimezone(_tz()).strftime('%d/%m')} au {now.astimezone(_tz()).strftime('%d/%m/%Y')} "
+         f"(factures et lignes analytiques depuis le {since(now.date()).strftime('%d/%m/%Y')}).", "",
+         f"• Anomalies ouvertes : {w['end']} (il y a 7 jours : {w['start']})", f"• Corrigées cette semaine : {w['fixed']}   ·   Nouvelles : {w['new']}",
+         f"• Taux de correction : {_pct(w['rate'])} (semaine précédente : {_pct(pw['rate'])})", ""]
+    if st["cats"]:
+        L.append("Par catégorie (taux de correction = corrigées ÷ ouvertes il y a 7 jours) :")
+        for k, c in sorted(st["cats"].items(), key=lambda kv: -kv[1]["week"]["end"]):
+            x, y = c["week"], c["prev"]
+            L += ["", f"{c['label']}", f"   {x['end']} ouverte(s) (il y a 7 jours : {x['start']}) · {x['fixed']} corrigée(s) · {x['new']} nouvelle(s)",
+                  f"   Taux de correction : {_pct(x['rate'])} (semaine précédente : {_pct(y['rate'])})"]
+            if base and x["end"]:
+                L.append(f"   → {base}/#/gerer/controls?rule={k}")
     else:
         L += ["Aucune anomalie ouverte. Bravo !"]
-    if settings.PUBLIC_URL:
-        L += ["", f"Détail et relance du contrôle : {settings.PUBLIC_URL}/#/gerer/controls"]
+    if base:
+        L += ["", f"Toutes les anomalies, avec le lien vers chaque pièce d'Odoo : {base}/#/gerer/controls"]
     L += ["", "Ce message est généré automatiquement par Logbook (lecture seule : rien n'est modifié dans Odoo)."]
     return subject, "\n".join(L)
 
 
+def _tz():
+    from zoneinfo import ZoneInfo
+    return ZoneInfo("Europe/Brussels")
+
+
 def recipients() -> list[str]:
-    from . import users
-    return [e.lower() for e in (settings.CONTROL_RECIPIENTS or users.supers())]
+    return report_settings()["recipients"]
 
 
 def send_report(now: datetime | None = None) -> dict:
@@ -362,3 +431,20 @@ def send_report(now: datetime | None = None) -> dict:
     for e in to:
         mailer.send(e, subject, body)
     return {"sent": to, "subject": subject}
+
+
+def send_report_if_due(now: datetime | None = None) -> dict:
+    """Appelé chaque heure par Cloud Scheduler : n'envoie que si le jour et l'heure choisis sont passés (depuis moins de 12 h) et que ce créneau n'a pas déjà été servi."""
+    now = now or _now()
+    cfg = report_settings()
+    local = now.astimezone(_tz())
+    slot = datetime.combine(local.date() - timedelta(days=local.weekday()) + timedelta(days=cfg["day"]), datetime.min.time(), tzinfo=_tz()) + timedelta(hours=cfg["hour"])
+    late = (local - slot).total_seconds() / 3600
+    if not 0 <= late < SEND_WINDOW_H:
+        return {"sent": [], "due": False}
+    if cfg["last_slot"] == slot.isoformat():
+        return {"sent": [], "due": False, "already": True}
+    out = send_report(now)
+    cur = scoll().get("report") or {}
+    scoll().put("report", {**cur, "last_slot": slot.isoformat(), "last_sent_at": now.isoformat()})
+    return {**out, "due": True}

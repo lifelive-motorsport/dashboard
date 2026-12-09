@@ -194,10 +194,10 @@ def cron_controls(request: Request):
 
 @app.post("/api/cron/controls-report")
 def cron_controls_report(request: Request):
-    """Appelé chaque semaine par Cloud Scheduler : e-mail récapitulatif des anomalies aux Super Users (ou CONTROL_RECIPIENTS)."""
+    """Appelé CHAQUE HEURE par Cloud Scheduler : n'envoie le récapitulatif que si le jour et l'heure réglés (Administrer › Équipage, par défaut jeudi 08 h) sont arrivés."""
     _cron_auth(request)
     try:
-        return controls.send_report()
+        return controls.send_report_if_due()
     except Exception as e:
         log.exception("Récapitulatif des contrôles impossible")
         raise HTTPException(503, f"Récapitulatif impossible : {e}")
@@ -225,7 +225,34 @@ def granted(*pages: str):
 def adm_controls(status: str = "open", _user: str = Depends(granted("gerer/controls"))):
     """Super User ou catégorie autorisée (Gérer › Contrôles Odoo) : anomalies de saisie relevées dans Odoo (compte comptable / axe BU / véhicule), avec leur lien vers la pièce."""
     rows = controls.findings("all" if status == "all" else "open")
-    return {"findings": [{**r, "link": controls.move_link(r)} for r in rows], "rules": controls.RULES, "since": controls.since(date.today()).isoformat(), "recipients": controls.recipients()}
+    return {"findings": [{**r, "link": controls.move_link(r)} for r in rows], "rules": controls.RULES, "since": controls.since(date.today()).isoformat(), "recipients": controls.recipients(), "report_day": controls.DAYS[controls.report_settings()["day"]], "report_hour": controls.report_settings()["hour"]}
+
+
+class ControlReportIn(BaseModel):
+    recipients: list[str] = []
+    day: int = Field(controls.DEFAULT_DAY, ge=0, le=6)
+    hour: int = Field(controls.DEFAULT_HOUR, ge=0, le=23)
+
+
+@app.get("/api/admin/controls/report")
+def adm_controls_report(_user: str = Depends(super_user)):
+    """Abonnés au récapitulatif hebdomadaire des contrôles Odoo, jour et heure d'envoi (Super User)."""
+    return {**controls.report_settings(), "days": controls.DAYS, "candidates": controls.eligible_recipients()}
+
+
+@app.put("/api/admin/controls/report")
+def adm_controls_report_put(body: ControlReportIn, user: str = Depends(super_user)):
+    ok = {c["email"] for c in controls.eligible_recipients()}
+    bad = [e for e in body.recipients if e.strip().lower() not in ok]
+    if bad:
+        raise HTTPException(400, "Ces personnes n'ont pas accès à Contrôles Odoo : " + ", ".join(bad))
+    return {**controls.save_report_settings(body.recipients, body.day, body.hour, user), "days": controls.DAYS, "candidates": controls.eligible_recipients()}
+
+
+@app.post("/api/admin/controls/report/send")
+def adm_controls_report_send(_user: str = Depends(super_user)):
+    """Envoie tout de suite le récapitulatif aux abonnés (essai) ; le créneau hebdomadaire n'est pas consommé."""
+    return controls.send_report()
 
 
 @app.post("/api/admin/controls/run")

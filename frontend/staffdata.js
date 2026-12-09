@@ -372,9 +372,32 @@ async function sdUpload(el) {
     const r = await fetch(`/api/staff/payslip?person=${encodeURIComponent(p.id)}&month=${encodeURIComponent(m)}&kind=${encodeURIComponent(kd)}`, {method: 'PUT', headers: {'Content-Type': 'application/pdf', ...sdAuth()}, body: f});
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'Erreur ' + r.status);
-    p.payslips.find(s => s.month === m && SC.kindOf(s) === kd).file = {name: f.name.slice(0, 200), size: j.size, uploaded_at: j.uploaded_at};
-    sdTouch(); sdDraw();
+    const slip = p.payslips.find(s => s.month === m && SC.kindOf(s) === kd);
+    slip.file = {name: f.name.slice(0, 200), size: j.size, uploaded_at: j.uploaded_at};
+    const msg = await sdFillFromPdf(p, slip, f);
+    sdTouch(); sd.msg = msg; sdDraw();                  // sdTouch efface le message : on le pose après
   } catch (err) { alert('Échec du dépôt : ' + err.message); }
+}
+// Le PDF déposé sur une ligne est AUSSI lu (paie du secrétariat) : brut, cotisations et net remplissent la fiche si elle est vide ; une fiche déjà remplie n'est jamais écrasée.
+async function sdFillFromPdf(p, slip, f) {
+  let j;
+  try {
+    const r = await fetch('/api/staff/payroll/parse', {method: 'POST', headers: {'Content-Type': 'application/pdf', ...sdAuth()}, body: f});
+    if (!r.ok) return 'PDF joint (les montants n’ont pas pu être lus dans ce fichier : saisissez-les).';
+    j = await r.json();
+  } catch { return 'PDF joint.'; }
+  const row = (j.rows || []).find(x => SC.matchPerson([p], x.name) === p);
+  if (!row) return 'PDF joint, mais aucune page à ce nom n’a été trouvée : montants non lus.';
+  const kd = SC.kindOf(slip);
+  if (row.month !== slip.month || (row.kind && row.kind !== kd)) return `PDF joint, mais il est de type « ${tx(SD_SLIP_KINDS[row.kind] || '?')} » pour ${row.month} (la fiche est « ${tx(SD_SLIP_KINDS[kd])} » ${slip.month}) : montants non repris.`;
+  const empty = !(+slip.brut) && slip.patronal == null && slip.net == null;
+  if (!empty) {
+    const same = Math.abs((+slip.brut || 0) - row.brut) < 0.01 && Math.abs((slip.patronal == null ? 0 : +slip.patronal) - row.patronal) < 0.01 && Math.abs((+slip.net || 0) - (row.net || 0)) < 0.01;
+    return same ? 'PDF joint : les montants de la fiche concordent avec le PDF.' : `PDF joint, mais la fiche contient déjà d’autres montants : PDF brut ${sdEur2(row.brut)}, cotisations ${sdEur2(row.patronal)}, net ${row.net == null ? '–' : sdEur2(row.net)}. Rien n’a été écrasé.`;
+  }
+  slip.brut = row.brut; slip.patronal = row.patronal; slip.net = row.net;
+  if (row.non_lss && p.in_payroll !== false) slip.note = `Dont ${sdEur2(row.non_lss)} non soumis à l’ONSS (paie du secrétariat)`;
+  return `PDF lu : brut ${sdEur2(row.brut)}, cotisations patronales ${sdEur2(row.patronal)}, net ${row.net == null ? '–' : sdEur2(row.net)} : cliquez sur « Enregistrer » pour les conserver.`;
 }
 
 async function sdImport(el) {

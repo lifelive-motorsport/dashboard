@@ -1,5 +1,8 @@
 // Journal des nouveautés affiché sur la page d'accueil (les plus récentes en premier). À compléter à chaque ajout important de section ou de fonctionnalité.
 const CHANGELOG = [
+  {date: 'Décembre 2026', title: 'Fiche de paie déposée sur une ligne : montants lus', tag: 'Gérer', items: [
+    'Le PDF de paie déposé sur la ligne d’une fiche est maintenant lu : brut, cotisations patronales et net remplissent la fiche si elle est vide ; une fiche déjà remplie n’est jamais écrasée.',
+  ]},
   {date: 'Décembre 2026', title: 'Brut de référence tiré des fiches de paie', tag: 'Gérer', items: [
     'Le brut mensuel de référence et les cotisations patronales d’un salarié sont maintenant la moyenne de ses fiches de salaire de l’année en cours : le champ n’est plus saisissable (sauf brut provisoire sans fiche), donc plus d’écart possible avec les cotisations ni effet d’un mois creux ; le mois d’entrée ou de sortie incomplet est exclu de la moyenne.',
   ]},

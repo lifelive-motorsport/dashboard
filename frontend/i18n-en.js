@@ -1298,6 +1298,16 @@ Object.assign(EN, {
 });
 Object.assign(EN, {
   "Une fiche par type et par mois : salaire, pécule de vacances, prime de fin d’année. Le pécule et la prime comptent dans le coût réel et dans le contrôle comptable, mais pas dans le brut de référence ni dans les coûts récurrents. Brut de référence = dernier salaire saisi (ou le brut de référence ci-dessus). Cotisations patronales : celles de la fiche si renseignées, sinon estimées au taux ci-dessus.": "One payslip per type and per month: salary, holiday pay, year-end bonus. Holiday pay and bonus count in the actual cost and in the accounting check, but not in the reference gross or the recurring costs. Reference gross = last salary entered (or the reference gross above). Employer contributions: those on the payslip if provided, otherwise estimated at the rate above.",
+  "Importer la paie (PDF)": "Import payroll (PDF)",
+  "PDF de paie du secrétariat social (ou le ZIP qui le contient) : lit le brut, les cotisations patronales et le net de chaque personne": "Payroll PDF from the social secretariat (or the ZIP containing it): reads gross, employer contributions and net for each person",
+  "Lecture de la paie…": "Reading payroll…",
+  "Échec de la lecture : ": "Reading failed: ",
+  "Paie du secrétariat : ": "Payroll from the secretariat: ",
+  "Vérifiez les personnes, le type de fiche (salaire, pécule, prime) et le mois, puis appliquez : les montants sont reportés dans les fiches et la page de chaque personne est jointe comme PDF. Brut = brut + part non soumise à l’ONSS ; cotisations patronales = « LSS Arbeitgeber » ; rien n’est enregistré avant « Enregistrer ».": "Check the people, the payslip type (salary, holiday pay, bonus) and the month, then apply: amounts are copied into the payslips and each person's page is attached as the payslip PDF. Gross = gross + part not subject to social security; employer contributions = “LSS Arbeitgeber”; nothing is saved until you click “Save”.",
+  "— Choisir la personne —": "— Choose the person —", "— Choisir —": "— Choose —",
+  "Personne à choisir": "Person to choose", "Type à choisir": "Type to choose", "Nouvelle fiche": "New payslip", "Déjà saisie, identique": "Already entered, identical", "Remplace la fiche existante": "Replaces the existing payslip",
+  "Personne": "Person", "Type et mois": "Type and month", "État": "Status",
+  "Annuler": "Cancel",
   "Salaire": "Salary", "Pécule de vacances": "Holiday pay", "Prime de fin d’année": "Year-end bonus",
   "+ Ajouter cette fiche": "+ Add this payslip"});
 

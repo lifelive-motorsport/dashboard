@@ -750,6 +750,22 @@ async def import_staff(request: Request, user: str = Depends(reference)):
     return {**doc, "can_edit": True, **report, "pdfs": stored}
 
 
+@app.post("/api/staff/payroll/parse")
+async def parse_payroll(request: Request, _user: str = Depends(reference)):
+    """Lit le PDF de paie du secrétariat social (ou le ZIP qui le contient) : une ligne par personne (brut, cotisations patronales, net, page PDF découpée). Rien n'est enregistré."""
+    from . import payroll_pdf
+    raw = await request.body()
+    if len(raw) > 30 * 1024 * 1024:
+        raise HTTPException(413, "Fichier trop volumineux (30 Mo maximum)")
+    try:
+        return payroll_pdf.parse(raw)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except Exception:
+        log.exception("Lecture de la paie du secrétariat impossible")
+        raise HTTPException(422, "Fichier illisible : est-ce bien le PDF de paie du secrétariat social ?")
+
+
 @app.get("/api/staff/payslip")
 def get_payslip(person: str, month: str, kind: str = "regular", _user: str = Depends(admin)):
     try:

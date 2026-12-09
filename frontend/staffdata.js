@@ -55,7 +55,7 @@ function sdGate() {
   return '';
 }
 const sdBar = () => sd.canSave === false ? `<div class="sdbar sim"><span class="chip bad">Simulation</span><span class="na">Vos modifications ne sont pas enregistrées : elles disparaissent à la fermeture de la page. Les valeurs de référence sont celles de leur propriétaire (les fiches de paie et les imports ne sont pas modifiables).</span><button type="button" data-sd-reload>Restaurer les valeurs par défaut</button></div>` : `<div class="sdbar"><button type="button" class="primary" data-sd-save${sd.dirty ? '' : ' disabled'}>Enregistrer</button>
-  <button type="button" data-sd-reload>Annuler les modifications</button>${sd.canEdit ? ' <label class="btn" title="Archive ZIP préparée pour le premier remplissage (staff.json + fiches PDF)">Importer (ZIP)<input type="file" accept=".zip,application/zip" data-sd-import hidden></label>' : ''}<span class="na">${esc(sd.msg || (sd.base ? 'Dernier enregistrement : ' + new Date(sd.base).toLocaleString(LOCALE()) + (sd.updatedBy ? ' par ' + sd.updatedBy : '') + '.' : 'Rien d’enregistré pour le moment.'))}</span></div>`;
+  <button type="button" data-sd-reload>Annuler les modifications</button>${sd.canEdit ? ' <label class="btn" title="Archive ZIP préparée pour le premier remplissage (staff.json + fiches PDF)">Importer (ZIP)<input type="file" accept=".zip,application/zip" data-sd-import hidden></label>' : ''}${sd.canEdit ? ' <label class="btn" title="PDF de paie du secrétariat social (ou le ZIP qui le contient) : lit le brut, les cotisations patronales et le net de chaque personne">Importer la paie (PDF)<input type="file" accept=".pdf,.zip,application/pdf,application/zip" data-sd-payroll hidden></label>' : ''}<span class="na">${esc(sd.msg || (sd.base ? 'Dernier enregistrement : ' + new Date(sd.base).toLocaleString(LOCALE()) + (sd.updatedBy ? ' par ' + sd.updatedBy : '') + '.' : 'Rien d’enregistré pour le moment.'))}</span></div>`;
 
 const sdIn = (field, val, o = {}) => `<input class="sdin" ${o.type === 'text' ? 'type="text"' : 'type="number" step="' + (o.step || '0.01') + '"'} data-f="${field}"${o.pid ? ` data-pid="${o.pid}"` : ''}${o.i != null ? ` data-i="${o.i}"` : ''}${o.sub ? ` data-sub="${o.sub}"` : ''} value="${esc(val ?? '')}"${sd.canEdit ? '' : ' disabled'}${o.ph ? ` placeholder="${esc(o.ph)}"` : ''}>`;
 const sdField = (label, html, hint = '') => `<label class="sdfield"><span>${esc(label)}</span>${html}${hint ? `<small class="na">${esc(hint)}</small>` : ''}</label>`;
@@ -185,7 +185,7 @@ function sdDrawSource() {
   if (!list.find(p => p.id === sd.sel[k])) sd.sel[k] = list.length ? list[0].id : null;
   const cur = list.find(p => p.id === sd.sel[k]);
   const params = sd.doc.params;
-  el.innerHTML = sdBar()
+  el.innerHTML = sdBar() + sdPayPanel()
     + `<div class="tabs"><button type="button" data-sd-tab="salarie" class="${k === 'salarie' ? 'on' : ''}">Salariés</button><button type="button" data-sd-tab="independant" class="${k === 'independant' ? 'on' : ''}">Indépendants</button></div>`
     + (k === 'salarie' ? `<div class="sdparams">${sdField('Facteur d’annualisation', sdIn('annual_factor', params.annual_factor, {pid: '_', sub: 'params', step: '0.01'}), '12 mois + 13e mois + double pécule = 13,92')}${sdField('Jours prestés par an (temps plein)', sdIn('days_per_year', params.days_per_year, {pid: '_', sub: 'params', step: '1'}), 'pour le coût journalier')}</div>` : '')
     + `<div class="tabs sdpeople">${list.map(p => `<button type="button" data-sd-sel="${p.id}" class="${p.id === sd.sel[k] ? 'on' : ''}">${esc(p.name || '(sans nom)')}</button>`).join('')}${sd.canEdit ? `<button type="button" data-sd-add-person="${k}">+ ${k === 'salarie' ? 'Salarié' : 'Indépendant'}</button>` : ''}</div>`
@@ -283,6 +283,8 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset && el.dataset.sdUpload !== undefined && el.files && el.files[0]) { sdUpload(el); return; }
   if (el.dataset && el.dataset.sdImport !== undefined && el.files && el.files[0]) { sdImport(el); return; }
+  if (el.dataset && el.dataset.sdPayroll !== undefined && el.files && el.files[0]) { sdPayParse(el); return; }
+  if (el.dataset && el.dataset.sdPay !== undefined && sd.pay) { const r = sd.pay.rows[+el.dataset.i], f = el.dataset.sdPay; if (!r) return; if (f === 'inc') r.include = el.checked; else if (f === 'pid') { r.pid = el.value; r.include = !!(r.pid && r.kind); } else if (f === 'kind') { r.kind = el.value; r.include = !!(r.pid && r.kind); } else if (f === 'month') r.month = el.value; sdDrawSource(); return; }
   if (!el.dataset || !el.dataset.f || !sd.doc || !sd.canEdit) return;
   const f = el.dataset.f, pid = el.dataset.pid, sub = el.dataset.sub, v = sdParse(el), i = el.dataset.i != null ? +el.dataset.i : null;
   if (sub === 'params') sd.doc.params[f] = v == null ? sd.doc.params[f] : v;
@@ -315,6 +317,8 @@ document.addEventListener('change', e => {
 document.addEventListener('click', async e => {
   const t = e.target.closest('button, a'); if (!t || !sd.doc) return;
   const d = t.dataset, redraw = () => { sdTouch(); sdDraw(); };
+  if (d.sdPayApply !== undefined) { sdPayApply(); return; }
+  if (d.sdPayCancel !== undefined) { sd.pay = null; sdDrawSource(); return; }
   if (d.sdSave !== undefined) { sdSave(); return; }
   if (d.sdReload !== undefined) { sd.dirty = false; sd.msg = ''; await sdLoad(); sd.inv = {}; sd.results = null; sdDraw(); return; }
   if (d.sdView) { sd.view = d.sdView; try { localStorage.setItem('lm_staff_view', sd.view); } catch {} sdDrawView(); return; }
@@ -418,4 +422,76 @@ function sdDrawView() {
   const split = multi ? '<h4 class="sub">Par BU</h4><div class="kpis">' + v.scope.map(k => { const x = rows.reduce((t, r) => t + (r.a[k] || 0), 0); return kpi(sdLabel(k), eur(x), '', amt ? pct(x / amt) + ' de CARS' : ''); }).join('') + '</div>' : '';
   el.innerHTML = toggle + `<div class="kpis">${kpi(L + ' imputé', eur(amt), '', total ? pct(amt / total) + ' du coût du personnel' : '')}${kpi('Équivalents temps plein imputés', num(fte), '', sdPlural(mine.length, 'personne'))}${kpi('Coût moyen par ETP', fte ? eur(amt / fte) : '–')}</div>`
     + split + (mine.length ? table(head, body.concat([tail]), 'prodtable') : '<p class="na">Personne n’est imputé ici pour le moment : voir « Imputation du personnel ».</p>') + note;
+}
+
+
+// ---- Import de la paie du secrétariat social (PDF « LOHNABRECHNUNG », une page par personne) ------------------------------------------------------
+// Le serveur lit le PDF (POST /api/staff/payroll/parse) ; l'écran rapproche les noms des fiches, montre un aperçu avec le contrôle de la feuille comptable, puis, à la confirmation,
+// remplit brut / cotisations patronales / net des fiches et dépose la page de chaque personne comme PDF de la fiche. Rien n'est enregistré avant « Enregistrer ».
+const sdPayB64 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+async function sdPayParse(el) {
+  const f = el.files[0]; el.value = '';
+  sd.msg = 'Lecture de la paie…'; sdDrawSource();
+  try {
+    const r = await fetch('/api/staff/payroll/parse', {method: 'POST', headers: {'Content-Type': /\.zip$/i.test(f.name) ? 'application/zip' : 'application/pdf', ...sdAuth()}, body: f});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'Erreur ' + r.status);
+    const people = (sd.doc.people || []).filter(p => p.kind === 'salarie');
+    sd.pay = {...j, rows: j.rows.map(x => { const p = SC.matchPerson(people, x.name); return {...x, pid: p ? p.id : '', kind: x.kind || '', include: !!(p && x.kind && x.month)}; })};
+    sd.msg = '';
+  } catch (err) { sd.msg = 'Échec de la lecture : ' + err.message; }
+  sdDrawSource();
+}
+function sdPayStatus(r) {
+  const p = r.pid && sdPerson(r.pid); if (!p) return ['bad', 'Personne à choisir'];
+  if (!r.kind) return ['bad', 'Type à choisir'];
+  const s = p.payslips.find(x => x.month === r.month && SC.kindOf(x) === r.kind);
+  if (!s) return ['', 'Nouvelle fiche'];
+  return Math.abs((+s.brut || 0) - r.brut) < 0.01 && Math.abs(((s.patronal == null ? 0 : +s.patronal)) - r.patronal) < 0.01 && Math.abs((+s.net || 0) - (r.net || 0)) < 0.01 ? ['', 'Déjà saisie, identique'] : ['adj', 'Remplace la fiche existante'];
+}
+function sdPayPanel() {
+  const pay = sd.pay; if (!pay) return '';
+  const people = sdPeople('salarie');
+  const rows = pay.rows.map((r, i) => { const [cls, st] = sdPayStatus(r);
+    return `<tr><td><input type="checkbox" data-sd-pay="inc" data-i="${i}"${r.include ? ' checked' : ''}${r.pid && r.kind ? '' : ' disabled'}></td>
+      <td><b>${esc(r.name)}</b><br><select class="sdin" data-sd-pay="pid" data-i="${i}"><option value="">— Choisir la personne —</option>${people.map(p => `<option value="${esc(p.id)}"${p.id === r.pid ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></td>
+      <td><select class="sdin" data-sd-pay="kind" data-i="${i}"><option value="">— Choisir —</option>${Object.entries(SD_SLIP_KINDS).map(([k, l]) => `<option value="${k}"${k === r.kind ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select><br><input type="month" class="sdin" data-sd-pay="month" data-i="${i}" value="${esc(r.month || '')}"></td>
+      <td>${sdEur2(r.brut)}${r.non_lss ? `<br><small class="na">dont ${sdEur2(r.non_lss)} hors ONSS</small>` : ''}</td><td>${sdEur2(r.patronal)}</td><td>${r.net == null ? '–' : sdEur2(r.net)}</td><td><span class="${cls === 'bad' ? 'neg' : cls === 'adj' ? 'na' : ''}">${esc(st)}</span></td></tr>`; });
+  // Contrôle : brut + patronal des salariés (hors gérant) face aux comptes 620 / 621 de la feuille comptable du secrétariat ; gérant face au compte 618
+  let chk = '';
+  if (pay.ledger) {
+    const isDir = r => { const p = r.pid && sdPerson(r.pid); return p ? p.in_payroll === false : (!r.patronal && !r.brut_lss && r.non_lss > 0); };
+    const sal = pay.rows.filter(r => !isDir(r)).reduce((t, r) => t + r.brut + r.patronal, 0), dir = pay.rows.filter(isDir).reduce((t, r) => t + r.brut + r.patronal, 0);
+    const ok = (a, b) => `<span class="${Math.abs(a - b) < 1 ? 'pos' : 'neg'}">${Math.abs(a - b) < 1 ? '✔' : '⚠'}</span>`;
+    chk = `<p class="na">Contrôle avec la feuille comptable du secrétariat : salariés (comptes 620 + 621) ${sdEur2(sal)} pour ${sdEur2(pay.ledger['620_621'])} ${ok(sal, pay.ledger['620_621'])}` + (pay.ledger['618'] || dir ? ` · gérant (compte 618) ${sdEur2(dir)} pour ${sdEur2(pay.ledger['618'])} ${ok(dir, pay.ledger['618'])}` : '') + '.</p>';
+  }
+  const n = pay.rows.filter(r => r.include && r.pid && r.kind && r.month).length;
+  return `<section class="block sdpay"><h4 class="sub">Paie du secrétariat : ${esc(pay.file)}</h4>
+    <p class="na">Vérifiez les personnes, le type de fiche (salaire, pécule, prime) et le mois, puis appliquez : les montants sont reportés dans les fiches et la page de chaque personne est jointe comme PDF. Brut = brut + part non soumise à l’ONSS ; cotisations patronales = « LSS Arbeitgeber » ; rien n’est enregistré avant « Enregistrer ».</p>
+    ${(pay.warnings || []).map(w => `<p class="neg">${esc(w)}</p>`).join('')}
+    ${table(['', 'Personne', 'Type et mois', 'Brut', 'Cotisations patronales', 'Net', 'État'], rows, 'prodtable sdtable')}${chk}
+    <div class="sdbar"><button type="button" class="primary" data-sd-pay-apply${n ? '' : ' disabled'}>Appliquer (${n})</button><button type="button" data-sd-pay-cancel>Annuler</button>${sd.upload ? '' : '<small class="na">Dépôt de PDF indisponible : bucket de stockage non configuré, seuls les montants sont reportés.</small>'}</div></section>`;
+}
+async function sdPayApply() {
+  const pay = sd.pay; if (!pay) return;
+  let n = 0, files = 0, fails = 0;
+  for (const r of pay.rows.filter(x => x.include && x.pid && x.kind && x.month)) {
+    const p = sdPerson(r.pid); if (!p) continue;
+    let s = p.payslips.find(x => x.month === r.month && SC.kindOf(x) === r.kind);
+    if (!s) { s = {month: r.month, kind: r.kind, brut: 0, patronal: null, net: null, other: 0, note: '', file: null}; p.payslips.push(s); }
+    s.brut = r.brut; s.patronal = r.patronal; s.net = r.net;
+    if (r.non_lss && p.in_payroll !== false) s.note = `Dont ${sdEur2(r.non_lss)} non soumis à l’ONSS (paie du secrétariat)`;
+    n++;
+    if (sd.upload && r.pdf) {
+      try {
+        const u = await fetch(`/api/staff/payslip?person=${encodeURIComponent(p.id)}&month=${encodeURIComponent(r.month)}&kind=${encodeURIComponent(r.kind)}`, {method: 'PUT', headers: {'Content-Type': 'application/pdf', ...sdAuth()}, body: new Blob([sdPayB64(r.pdf)], {type: 'application/pdf'})});
+        const j = await u.json().catch(() => ({}));
+        if (!u.ok) throw new Error(j.detail || u.status);
+        s.file = {name: `${r.name} ${r.month}${r.kind === 'regular' ? '' : '-' + r.kind}.pdf`.slice(0, 200), size: j.size, uploaded_at: j.uploaded_at}; files++;
+      } catch { fails++; }
+    }
+  }
+  sd.pay = null; sdTouch();
+  sd.msg = `${n} fiche(s) remplie(s)${files ? ', ' + files + ' PDF joint(s)' : ''}${fails ? ', ' + fails + ' PDF en échec' : ''} : cliquez sur « Enregistrer » pour les conserver.`;
+  sdDraw();
 }

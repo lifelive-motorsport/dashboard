@@ -1,5 +1,9 @@
 // Journal des nouveautés affiché sur la page d'accueil (les plus récentes en premier). À compléter à chaque ajout important de section ou de fonctionnalité.
 const CHANGELOG = [
+  {date: 'Décembre 2026', title: 'Import de la paie du secrétariat social', tag: 'Gérer', items: [
+    'Coûts du personnel › Données source › « Importer la paie (PDF) » : on dépose le PDF de paie (ou le ZIP du secrétariat), Logbook lit le brut, les cotisations patronales et le net de chaque personne, reconnaît les noms et propose un aperçu.',
+    'Contrôle avec la feuille comptable du secrétariat (comptes 620 / 621 et gérant 618), puis la page de chaque personne est jointe comme PDF de sa fiche ; salaire, pécule de vacances ou prime de fin d’année au choix.',
+  ]},
   {date: 'Décembre 2026', title: 'Pécule de vacances et prime de fin d’année', tag: 'Gérer', items: [
     'Coûts du personnel › Données source : on peut ajouter, pour un même mois, une fiche de pécule de vacances et une fiche de prime de fin d’année en plus du salaire (avec leur PDF).',
     'Elles comptent dans le coût réel et dans le contrôle comptable, mais ne faussent plus le brut de référence ni les coûts annualisés.',

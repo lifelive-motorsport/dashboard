@@ -56,6 +56,14 @@ const SC = (() => {
     return m;
   }
 
-  return {kindOf, employeeCosts, employeeRealYtd, independentCosts, allocate, payrollByMonth, lastSlip, sortedSlips, extrasMonthly};
+  // Rapprochement d'un nom du PDF de paie (« DUPONT MARIE ANNE », nom puis prénoms, majuscules) avec les fiches (« Marie Dupont ») : tous les mots du nom de la fiche figurent dans le nom du PDF.
+  const nameTokens = n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  function matchPerson(people, pdfName) {
+    const t = new Set(nameTokens(pdfName)); let best = null, bestN = 0;
+    (people || []).forEach(p => { const pt = nameTokens(p.name); if (pt.length && pt.every(x => t.has(x)) && pt.length > bestN) { best = p; bestN = pt.length; } });
+    return best;
+  }
+
+  return {matchPerson, kindOf, employeeCosts, employeeRealYtd, independentCosts, allocate, payrollByMonth, lastSlip, sortedSlips, extrasMonthly};
 })();
 if (typeof module !== 'undefined') module.exports = SC;

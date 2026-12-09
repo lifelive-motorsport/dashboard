@@ -835,7 +835,13 @@ class OdooProvider:
             if not fees.get(r["id"]) and r["id"] in old_moves:       # facture (ou avoir / extourne) entièrement sur des comptes « old » : écartée de la liste et des totaux
                 continue
             sign = -1 if r["move_type"] == "in_refund" else 1
-            out.append({"fees": round(fees.get(r["id"], 0.0), 2), "number": r["name"], "ref": r.get("ref") or "", "date": str(r.get("invoice_date") or r["date"]),
+            prior = False                                    # facture d'une année précédente comptabilisée tardivement (ex. rémunération de janvier 2025 encodée en avril 2026) : à ne pas reprendre dans l'année
+            try:
+                inv_d, acc_d = date.fromisoformat(str(r.get("invoice_date") or "")[:10]), date.fromisoformat(str(r["date"])[:10])
+                prior = inv_d.year < year and (acc_d - inv_d).days > 45
+            except ValueError:
+                pass
+            out.append({"prior": prior, "fees": round(fees.get(r["id"], 0.0), 2), "number": r["name"], "ref": r.get("ref") or "", "date": str(r.get("invoice_date") or r["date"]),
                         "untaxed": round(sign * float(r["amount_untaxed"] or 0), 2), "total": round(sign * float(r["amount_total"] or 0), 2),
                         "paid": r.get("payment_state") in ("paid", "in_payment"), "partner": (r.get("commercial_partner_id") or [0, ""])[1],
                         "refund": sign < 0})

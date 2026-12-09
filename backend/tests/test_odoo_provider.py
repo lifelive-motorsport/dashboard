@@ -955,3 +955,14 @@ def test_quarterly_onss_regularisation_is_spread_over_the_quarter(monkeypatch):
     assert [(e["period"], e["amount"]) for e in sp] == [("2026-07", 100.0), ("2026-08", 300.0), ("2026-09", 100.0)]      # 1 000 / 3 000 / 1 000 de cotisations : 20 / 60 / 20 %
     assert round(sum(e["amount"] for e in sp), 2) == 500.0 and all(e["spread"] and e["total_amount"] == 500.0 for e in sp)
     assert r["pay_by_period"] == {"2026-07": 1100, "2026-08": 3300, "2026-09": 1100}
+
+
+def test_staff_invoices_flags_a_late_booked_invoice_of_a_previous_year():
+    """Facture du 31/01/2025 encodée en avril 2026 (rémunération de janvier 2025) : marquée `prior` ; une facture de fin décembre encodée début janvier ne l'est pas."""
+    p = OdooProvider.__new__(OdooProvider)
+    def mv(i, name, inv_date, date_):
+        return {"id": i, "name": name, "ref": "", "invoice_date": inv_date, "date": date_, "amount_untaxed": 100.0, "amount_total": 121.0, "payment_state": "paid", "move_type": "in_invoice", "commercial_partner_id": [7, "Société"]}
+    rows = [mv(1, "GE/2026/04/0012", "2025-01-31", "2026-04-30"), mv(2, "GE/2026/01/0003", "2025-12-30", "2026-01-03"), mv(3, "GE/2026/02/0001", "2026-02-24", "2026-02-24")]
+    p._call = lambda model, method, **kw: rows if model == "account.move" else []
+    out = {x["number"]: x["prior"] for x in p.staff_invoices([7], 2026)}
+    assert out == {"GE/2026/04/0012": True, "GE/2026/01/0003": False, "GE/2026/02/0001": False}

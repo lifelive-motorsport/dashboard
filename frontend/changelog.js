@@ -1,5 +1,8 @@
 // Journal des nouveautés affiché sur la page d'accueil (les plus récentes en premier). À compléter à chaque ajout important de section ou de fonctionnalité.
 const CHANGELOG = [
+  {date: 'Décembre 2026', title: 'Indépendants : facture d’une année précédente écartée', tag: 'Gérer', items: [
+    'Une facture d’honoraires d’une année précédente encodée tardivement (ex. rémunération de janvier 2025 comptabilisée en avril 2026) n’est plus reprise dans les totaux, les mois d’activité ni le coût de l’année : elle reste visible, barrée, avec un avertissement.',
+  ]},
   {date: 'Décembre 2026', title: 'Contrôle de la paie : détail des écritures Odoo', tag: 'Gérer', items: [
     'Les écritures de paie sont rattachées au mois indiqué dans leur référence Odoo (« Rémunérations 08/26 »), plus à leur date comptable : une paie d’août comptabilisée en septembre est comparée à août.',
     'Les régularisations trimestrielles de l’ONSS (« ONSS 3T26 ») sont réparties sur les trois mois du trimestre au prorata des cotisations patronales.',

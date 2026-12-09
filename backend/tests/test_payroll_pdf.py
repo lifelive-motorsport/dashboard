@@ -47,6 +47,8 @@ def _pdf():
     _page(d, "PETIT JEAN", "Jahresendprämie 2026",
           [(52, "2200,00"), (115, "2200,00"), (176, "2380,00"), (245, "300,00"), (311, "800,00"), (382, "0,00"), (434, "1900,00")],
           [(56, "0,00"), (126, "15,00"), (176, "1100,00")], period="01/12/2026 31/12/2026")
+    _page(d, "ROUX CLAIRE", "Urlaubsgeld 2026",                                                       # pécule : « BRUTTO » vide, brut dans « BRUTTO LSS » + part hors ONSS, aucune cotisation patronale sur la fiche
+          [(115, "3000,00"), (245, "400,00"), (382, "250,00"), (434, "2800,00")], [(66, "0,00"), (131, "0,00"), (176, "1600,00")], period="01/06/2026 30/06/2026")
     return d.tobytes()
 
 
@@ -63,6 +65,8 @@ def test_parse_pages_columns_kinds_and_pdf_split():
     assert g["brut"] == 4500.0 and g["patronal"] == 0 and g["net"] == 3000.0
     b = by["PETIT JEAN"]
     assert (b["kind"], b["month"], b["brut"], b["net"]) == ("bonus", "2026-12", 2200.0, 1100.0)     # prime de fin d'année : mois lu dans la période
+    v = by["ROUX CLAIRE"]
+    assert (v["month"], v["brut"], v["non_lss"], v["patronal"], v["net"]) == ("2026-06", 3250.0, 250.0, 0.0, 1600.0)      # 3 000 (soumis) + 250 (hors ONSS)
     one = pymupdf.open(stream=base64.b64decode(m["pdf"]), filetype="pdf")
     assert one.page_count == 1 and "DUPONT" in one[0].get_text()                            # la page de la personne, seule
 
@@ -82,7 +86,7 @@ def test_staff_payroll_parse_route_needs_a_pdf():
     from app.main import app
     c = TestClient(app)
     r = c.post("/api/staff/payroll/parse", content=_pdf(), headers={"Content-Type": "application/pdf"})
-    assert r.status_code == 200 and len(r.json()["rows"]) == 5
+    assert r.status_code == 200 and len(r.json()["rows"]) == 6
     assert c.post("/api/staff/payroll/parse", content=b"x", headers={"Content-Type": "application/pdf"}).status_code == 422
 
 

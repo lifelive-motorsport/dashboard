@@ -2,6 +2,7 @@
 const CHANGELOG = [
   {date: 'Décembre 2026', title: 'Contrôle de la paie : détail des écritures Odoo', tag: 'Gérer', items: [
     'Les écritures de paie sont rattachées au mois indiqué dans leur référence Odoo (« Rémunérations 08/26 »), plus à leur date comptable : une paie d’août comptabilisée en septembre est comparée à août.',
+    'Les régularisations trimestrielles de l’ONSS (« ONSS 3T26 ») sont réparties sur les trois mois du trimestre au prorata des cotisations patronales.',
     'Sous le tableau « Contrôle avec la comptabilité », le détail des écritures Odoo de rémunération (pièce avec lien, journal, libellé, compte, montant) mois par mois, avec les fiches saisies du mois : les mois en écart s’ouvrent d’eux-mêmes.',
   ]},
   {date: 'Décembre 2026', title: 'Import de la paie du secrétariat social', tag: 'Gérer', items: [

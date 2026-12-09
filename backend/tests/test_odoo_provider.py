@@ -937,3 +937,21 @@ def test_staff_accounting_files_entries_by_the_month_of_their_reference(monkeypa
     e = next(x for x in r["entries"] if x["move_id"] == 1 and x["account"] == "620200")
     assert (e["period"], e["by_ref"], e["ref"]) == ("2026-08", True, "Rémunérations 08/26")
     assert r["director"]["pay_by_period"] == {"2026-08": 4500}
+
+
+def test_quarterly_onss_regularisation_is_spread_over_the_quarter(monkeypatch):
+    """« ONSS 3T26 » (une pièce datée du 30 septembre) est ventilée sur juillet, août et septembre au prorata des cotisations patronales mensuelles ; le total reste celui de la pièce."""
+    monkeypatch.setattr(settings, "STAFF_PAY_PREFIXES", ["620", "621"])
+    monkeypatch.setattr(settings, "STAFF_DIRECTOR_PAY", [])
+    monkeypatch.setattr(settings, "STAFF_DIRECTOR_SOCIAL", [])
+    p = OdooProvider.__new__(OdooProvider)
+    def ln(date_, code, amt, ref, mid):
+        return {"date": date_, "balance": amt, "account_id": [1, f"{code} Cotisations"], "move_id": [mid, f"SAL/{mid}"], "journal_id": [9, "Wages"], "name": "", "ref": ref}
+    lines = [ln("2026-07-31", "621000", 1000.0, "Rémunération 07/26", 1), ln("2026-09-01", "621000", 3000.0, "Rémunérations 08/26", 2), ln("2026-10-06", "621000", 1000.0, "Rémunérations 09/2026", 3),
+             ln("2026-09-30", "621000", 500.0, "ONSS 3T26", 4)]
+    p._call = lambda model, method, **kw: [x for x in lines if x["account_id"][1].startswith("62")]
+    r = p.staff_accounting(2026)
+    sp = [e for e in r["entries"] if e["move_id"] == 4]
+    assert [(e["period"], e["amount"]) for e in sp] == [("2026-07", 100.0), ("2026-08", 300.0), ("2026-09", 100.0)]      # 1 000 / 3 000 / 1 000 de cotisations : 20 / 60 / 20 %
+    assert round(sum(e["amount"] for e in sp), 2) == 500.0 and all(e["spread"] and e["total_amount"] == 500.0 for e in sp)
+    assert r["pay_by_period"] == {"2026-07": 1100, "2026-08": 3300, "2026-09": 1100}

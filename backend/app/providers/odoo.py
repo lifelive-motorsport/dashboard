@@ -34,6 +34,19 @@ def _ref_period(ref: str, year: int) -> str | None:
     y = y + 2000 if y < 100 else y
     return f"{y}-{int(m.group(1)):02d}" if abs(y - year) <= 1 else None
 
+
+_REF_QUARTER = re.compile(r"(?:ONSS|RSZ|LSS)\s*([1-4])\s*T\s*(\d{2,4})(?!\d)", re.I)
+
+
+def _ref_quarter_months(ref: str, year: int) -> list[str] | None:
+    """Les trois mois d'un trimestre indiqué par la référence (« ONSS 3T26 » : régularisation trimestrielle de l'ONSS) ; None si la référence n'en indique pas."""
+    m = _REF_QUARTER.search(ref or "")
+    if not m:
+        return None
+    q, y = int(m.group(1)), int(m.group(2))
+    y = y + 2000 if y < 100 else y
+    return [f"{y}-{3 * (q - 1) + i:02d}" for i in (1, 2, 3)] if abs(y - year) <= 1 else None
+
 class OdooProvider:
     name = "odoo"
 
@@ -632,6 +645,25 @@ class OdooProvider:
                 tgt[m] = tgt.get(m, 0.0) + float(ln["balance"] or 0.0)
             director["pay_by_month"] = {m: round(v) for m, v in sorted(director["pay_by_month"].items())}
             director["social_by_month"] = {m: round(v) for m, v in sorted(director["social_by_month"].items())}
+        # Régularisations trimestrielles de l'ONSS (« ONSS 3T26 ») : ventilées sur les trois mois du trimestre, au prorata des cotisations patronales (621) mensuelles, à défaut à parts égales
+        c621: dict[str, float] = {}
+        for e in entries.values():
+            if e["kind"] == "pay" and e["account"].startswith("621") and not _ref_quarter_months(e["ref"], year):
+                c621[e["period"]] = c621.get(e["period"], 0.0) + e["amount"]
+        spread: dict[tuple, dict] = {}
+        for key, e in entries.items():
+            qm = _ref_quarter_months(e["ref"], year) if e["kind"] == "pay" else None
+            if not qm:
+                spread[key] = e
+                continue
+            w = [max(c621.get(m, 0.0), 0.0) for m in qm]
+            tot = sum(w)
+            shares = [e["amount"] * (x / tot if tot else 1 / 3) for x in w]
+            shares = [round(x, 2) for x in shares]
+            shares[-1] = round(e["amount"] - sum(shares[:-1]), 2)          # le total ventilé est exactement celui de la pièce
+            for m, sh in zip(qm, shares):
+                spread[(key, m)] = {**e, "period": m, "amount": sh, "by_ref": True, "spread": True, "total_amount": round(e["amount"], 2)}
+        entries = spread
         pay_by_period: dict[str, float] = {}
         dir_by_period: dict[str, float] = {}
         for e in entries.values():

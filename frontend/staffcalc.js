@@ -18,11 +18,13 @@ const SC = (() => {
   }
 
   function employeeCosts(p, params, socialMonthly = 0) {
-    const last = lastSlip(p), brut = p.brut_override != null ? +p.brut_override : (last ? +last.brut || 0 : 0);
-    const patronal = (last && p.brut_override == null && last.patronal != null) ? +last.patronal : brut * (+p.patronal_pct || 0) / 100;
+    // Brut et cotisations de référence = dernière fiche de SALAIRE (cotisations réelles de cette fiche, à défaut estimées au taux de la personne) : jamais saisis à la main.
+    // Seule une personne sans aucune fiche de salaire (nouvel engagé) garde un brut provisoire saisi (`brut_override`).
+    const last = lastSlip(p), brut = last ? +last.brut || 0 : (p.brut_override != null ? +p.brut_override : 0);
+    const patronal = (last && last.patronal != null) ? +last.patronal : brut * (+p.patronal_pct || 0) / 100;
     const remunMonthly = brut + patronal, factor = (p.factor != null ? +p.factor : +params.annual_factor) || 13.92, remunAnnual = remunMonthly * factor;
     const recurringAnnual = ((+p.monthly_other || 0) + (+socialMonthly || 0)) * 12, extrasAnnual = extrasMonthly(p) * 12;
-    return {brut, patronal, factor, remunMonthly, remunAnnual, recurringAnnual, extrasAnnual, ...finish(remunAnnual + recurringAnnual + extrasAnnual, p, params)};
+    return {brut, patronal, refMonth: last ? last.month : null, provisional: !last, factor, remunMonthly, remunAnnual, recurringAnnual, extrasAnnual, ...finish(remunAnnual + recurringAnnual + extrasAnnual, p, params)};
   }
 
   // Coût réel d'un salarié depuis le 1er janvier de `year` : somme des fiches (brut + patronal réel ou estimé, primes et pécule compris)

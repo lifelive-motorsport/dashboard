@@ -22,11 +22,17 @@ def test_employee_costs_annualisation_daily_and_hourly():
     assert round(r["daily"], 2) == round(75000 / 220, 2) and round(r["hourly"], 2) == round(75000 / 220 / 7.6, 2)
 
 
-def test_estimated_patronal_part_time_and_override():
-    p = {"brut_override": 2000, "patronal_pct": 25, "monthly_other": 0, "fte": 50, "hours_week": 38, "payslips": [{"month": "2026-03", "brut": 9999, "patronal": 1}], "extras": []}
+def test_reference_brut_comes_from_the_last_salary_payslip_never_from_a_manual_value():
+    # Une valeur « brut de référence » encore stockée est ignorée dès qu'il existe une fiche de salaire ; les cotisations sont celles de la fiche (réelles), sinon estimées.
+    p = {"brut_override": 2000, "patronal_pct": 25, "monthly_other": 0, "fte": 50, "hours_week": 38, "payslips": [{"month": "2026-03", "brut": 3000, "patronal": 700}], "extras": []}
     r = run(f"SC.employeeCosts({json.dumps(p)}, {{annual_factor: 13.92, days_per_year: 220}})")
-    assert r["brut"] == 2000 and r["patronal"] == 500                                    # le brut de référence l'emporte : patronal estimé à 25 %
-    assert round(r["daily"], 2) == round(2500 * 13.92 / 110, 2)                          # mi-temps : 110 jours
+    assert r["brut"] == 3000 and r["patronal"] == 700 and r["refMonth"] == "2026-03" and r["provisional"] is False
+    assert round(r["daily"], 2) == round(3700 * 13.92 / 110, 2)                          # mi-temps : 110 jours
+    p["payslips"] = [{"month": "2026-03", "brut": 3000}]                                 # cotisations absentes de la fiche : estimées à 25 %
+    assert run(f"SC.employeeCosts({json.dumps(p)}, {{annual_factor: 13.92, days_per_year: 220}})")["patronal"] == 750
+    p["payslips"] = [{"month": "2026-05", "kind": "bonus", "brut": 9999, "patronal": 1}]  # une prime n'est jamais la référence : sans fiche de salaire, brut provisoire saisi
+    r = run(f"SC.employeeCosts({json.dumps(p)}, {{annual_factor: 13.92, days_per_year: 220}})")
+    assert r["brut"] == 2000 and r["patronal"] == 500 and r["provisional"] is True
 
 
 def test_independent_allocation_and_payroll_by_month():

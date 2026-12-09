@@ -3,6 +3,7 @@
 const SD_YEAR = new Date().getFullYear();
 let sd = {view: (() => { try { return localStorage.getItem('lm_staff_view') === 'real' ? 'real' : 'annual'; } catch { return 'annual'; } })(), loaded: false, restricted: false, error: null, doc: null, base: null, canEdit: false, upload: false, dirty: false, msg: '',
           tab: 'salarie', sel: {salarie: null, independant: null}, acc: null, inv: {}, q: '', results: null};
+const SD_SLIP_KINDS = {regular: 'Salaire', vacation: 'Pécule de vacances', bonus: 'Prime de fin d’année'};
 const SD_KINDS = {vehicule: 'Véhicule', carte_essence: 'Carte essence', telephone: 'Abonnement téléphone', autre: 'Autre avantage'};
 const SD_SHARES = [['XC', 'XC'], ['MODERN_RALLY', 'Modern Rally'], ['HISTORIC_RALLY', 'Historic Rally'], ['HISTORIC_RACING', 'Historic Racing'], ['SHARED', 'Shared Services'], ['MANAGEMENT', 'Management']];
 const sdAuth = () => (typeof token !== 'undefined' && token) ? {Authorization: 'Bearer ' + token} : {};
@@ -88,14 +89,14 @@ function sdExtras(p) {
 function sdPayslips(p) {
   const slips = SC.sortedSlips(p);
   const rows = slips.map(s => { const i = p.payslips.indexOf(s);
-    const file = s.file ? `<a href="#" data-sd-open data-pid="${p.id}" data-month="${s.month}">${esc(s.file.name)}</a>` : (sd.canEdit && sd.upload ? `<input type="file" accept="application/pdf" data-sd-upload data-pid="${p.id}" data-month="${s.month}">` : '–');
-    return `<tr><td><b>${esc(s.month)}</b></td><td>${sdIn('brut', s.brut, {pid: p.id, i, sub: 'slip'})}</td><td>${sdIn('patronal', s.patronal, {pid: p.id, i, sub: 'slip', ph: 'estimé'})}</td><td>${sdIn('net', s.net, {pid: p.id, i, sub: 'slip'})}</td>
+    const file = s.file ? `<a href="#" data-sd-open data-pid="${p.id}" data-month="${s.month}" data-kind="${SC.kindOf(s)}">${esc(s.file.name)}</a>` : (sd.canEdit && sd.upload ? `<input type="file" accept="application/pdf" data-sd-upload data-pid="${p.id}" data-month="${s.month}" data-kind="${SC.kindOf(s)}">` : '–');
+    return `<tr><td><b>${esc(s.month)}</b>${SC.kindOf(s) === 'regular' ? '' : `<br><small class="na">${esc(tx(SD_SLIP_KINDS[SC.kindOf(s)]))}</small>`}</td><td>${sdIn('brut', s.brut, {pid: p.id, i, sub: 'slip'})}</td><td>${sdIn('patronal', s.patronal, {pid: p.id, i, sub: 'slip', ph: 'estimé'})}</td><td>${sdIn('net', s.net, {pid: p.id, i, sub: 'slip'})}</td>
       <td>${sdIn('other', s.other, {pid: p.id, i, sub: 'slip'})}</td><td>${file}</td><td>${sd.canEdit ? `<button type="button" class="mini" data-sd-del-slip data-pid="${p.id}" data-i="${i}" title="Supprimer" aria-label="Supprimer">✕</button>` : ''}</td></tr>`; });
-  const next = slips.length ? (() => { const [y, m] = slips[slips.length - 1].month.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; })() : `${SD_YEAR}-01`;
+  const regs = slips.filter(x => SC.kindOf(x) === 'regular'), next = regs.length ? (() => { const [y, m] = regs[regs.length - 1].month.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; })() : `${SD_YEAR}-01`;
   return '<h4 class="sub">Fiches de paie</h4>'
     + (rows.length ? table(['Mois', 'Brut', 'Cotisations patronales', 'Net', 'Autres coûts société', 'Fiche (PDF)', ''], rows, 'prodtable sdtable') : '<p class="na">Aucune fiche saisie.</p>')
-    + (sd.canEdit ? `<div class="sdadd"><input type="month" id="sd-newmonth" value="${next}"> <button type="button" data-sd-add-slip data-pid="${p.id}">+ Ajouter ce mois</button>${sd.upload ? '' : ' <small class="na">Dépôt de PDF indisponible : bucket de stockage non configuré (les chiffres se saisissent à la main).</small>'}</div>` : '')
-    + '<small class="na">Brut de référence = dernier mois saisi (ou le brut de référence ci-dessus). Cotisations patronales : celles de la fiche si renseignées, sinon estimées au taux ci-dessus.</small>';
+    + (sd.canEdit ? `<div class="sdadd"><input type="month" id="sd-newmonth" value="${next}"> <select class="sdin" id="sd-newkind" style="max-width:220px">${Object.entries(SD_SLIP_KINDS).map(([k, l]) => `<option value="${k}">${esc(tx(l))}</option>`).join('')}</select> <button type="button" data-sd-add-slip data-pid="${p.id}">+ Ajouter cette fiche</button>${sd.upload ? '' : ' <small class="na">Dépôt de PDF indisponible : bucket de stockage non configuré (les chiffres se saisissent à la main).</small>'}</div>` : '')
+    + '<small class="na">Une fiche par type et par mois : salaire, pécule de vacances, prime de fin d’année. Le pécule et la prime comptent dans le coût réel et dans le contrôle comptable, mais pas dans le brut de référence ni dans les coûts récurrents. Brut de référence = dernier salaire saisi (ou le brut de référence ci-dessus). Cotisations patronales : celles de la fiche si renseignées, sinon estimées au taux ci-dessus.</small>';
 }
 
 function sdPersonPanel(p) {
@@ -323,8 +324,8 @@ document.addEventListener('click', async e => {
   if (d.sdAddPerson) { const p = {id: sdId(), name: '', kind: d.sdAddPerson, function: '', active: true, start: null, end: null, fte: 100, hours_week: 38, patronal_pct: 25, brut_override: null, monthly_other: 0, payslips: [], extras: [], partners: [], alloc: {}, note: ''};
     sd.doc.people.push(p); sd.sel[p.kind] = p.id; redraw(); return; }
   if (d.sdDelPerson !== undefined) { const p = sdPerson(d.pid); if (p && confirm(`Supprimer ${p.name || 'cette personne'} et toutes ses données ?`)) { sd.doc.people = sd.doc.people.filter(x => x.id !== d.pid); redraw(); } return; }
-  if (d.sdAddSlip !== undefined) { const m = (document.getElementById('sd-newmonth') || {}).value, p = sdPerson(d.pid);
-    if (m && p && !p.payslips.find(s => s.month === m)) { p.payslips.push({month: m, brut: 0, patronal: null, net: null, other: 0, note: '', file: null}); redraw(); } return; }
+  if (d.sdAddSlip !== undefined) { const m = (document.getElementById('sd-newmonth') || {}).value, k = (document.getElementById('sd-newkind') || {}).value || 'regular', p = sdPerson(d.pid);
+    if (m && p && !p.payslips.find(s => s.month === m && SC.kindOf(s) === k)) { p.payslips.push({month: m, kind: k, brut: 0, patronal: null, net: null, other: 0, note: '', file: null}); redraw(); } return; }
   if (d.sdDelSlip !== undefined) { sdPerson(d.pid).payslips.splice(+d.i, 1); redraw(); return; }
   if (d.sdAddExtra !== undefined) { sdPerson(d.pid).extras.push({id: sdId(), label: '', kind: 'autre', monthly: 0, note: ''}); redraw(); return; }
   if (d.sdDelExtra !== undefined) { sdPerson(d.pid).extras.splice(+d.i, 1); redraw(); return; }
@@ -333,18 +334,18 @@ document.addEventListener('click', async e => {
   if (d.sdAddPartner !== undefined) { const p = sdPerson(d.pid); if (!p.partners.find(x => x.id === +d.id)) p.partners.push({id: +d.id, name: d.name}); delete sd.inv[p.id]; sd.results = null; redraw(); return; }
   if (d.sdDelPartner !== undefined) { const p = sdPerson(d.pid); p.partners = p.partners.filter(x => x.id !== +d.id); delete sd.inv[p.id]; redraw(); return; }
   if (d.sdOpen !== undefined) { e.preventDefault();
-    try { const r = await fetch(`/api/staff/payslip?person=${encodeURIComponent(d.pid)}&month=${encodeURIComponent(d.month)}`, {headers: sdAuth()}); if (!r.ok) throw new Error(r.status);
+    try { const r = await fetch(`/api/staff/payslip?person=${encodeURIComponent(d.pid)}&month=${encodeURIComponent(d.month)}&kind=${encodeURIComponent(d.kind || 'regular')}`, {headers: sdAuth()}); if (!r.ok) throw new Error(r.status);
       window.open(URL.createObjectURL(await r.blob()), '_blank', 'noopener'); } catch { alert('Fiche introuvable ou inaccessible.'); } }
 });
 
 async function sdUpload(el) {
-  const f = el.files[0], p = sdPerson(el.dataset.pid), m = el.dataset.month; if (!p) return;
+  const f = el.files[0], p = sdPerson(el.dataset.pid), m = el.dataset.month, kd = el.dataset.kind || 'regular'; if (!p) return;
   if (f.size > 8 * 1024 * 1024) { alert('Fichier trop volumineux (8 Mo maximum).'); return; }
   try {
-    const r = await fetch(`/api/staff/payslip?person=${encodeURIComponent(p.id)}&month=${encodeURIComponent(m)}`, {method: 'PUT', headers: {'Content-Type': 'application/pdf', ...sdAuth()}, body: f});
+    const r = await fetch(`/api/staff/payslip?person=${encodeURIComponent(p.id)}&month=${encodeURIComponent(m)}&kind=${encodeURIComponent(kd)}`, {method: 'PUT', headers: {'Content-Type': 'application/pdf', ...sdAuth()}, body: f});
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'Erreur ' + r.status);
-    p.payslips.find(s => s.month === m).file = {name: f.name.slice(0, 200), size: j.size, uploaded_at: j.uploaded_at};
+    p.payslips.find(s => s.month === m && SC.kindOf(s) === kd).file = {name: f.name.slice(0, 200), size: j.size, uploaded_at: j.uploaded_at};
     sdTouch(); sdDraw();
   } catch (err) { alert('Échec du dépôt : ' + err.message); }
 }

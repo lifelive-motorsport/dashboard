@@ -67,3 +67,16 @@ def test_employee_real_cost_to_date_sums_slips_and_recurring_costs_of_worked_mon
          "payslips": [{"month": "2026-01", "brut": 3000, "patronal": 1000}, {"month": "2026-02", "brut": 3000}, {"month": "2025-12", "brut": 9999}]}
     r = run(f"SC.employeeRealYtd({json.dumps(p)}, 2026, 400)")
     assert r["months"] == 2 and r["real"] == 4000 + 3900 + (100 + 50) * 2 + 400                        # fiche 1 (patronal réel) + fiche 2 (patronal estimé 30 %) + récurrents + cotisations du gérant
+
+
+def test_vacation_pay_and_bonus_count_in_real_cost_but_not_in_reference_or_months():
+    p = {"patronal_pct": 25, "monthly_other": 100, "fte": 100, "hours_week": 38, "extras": [], "brut_override": None,
+         "payslips": [{"month": "2026-05", "brut": 3000}, {"month": "2026-05", "kind": "vacation", "brut": 2000, "patronal": 500},
+                      {"month": "2026-12", "brut": 3000}, {"month": "2026-12", "kind": "bonus", "brut": 3000}]}
+    r = run(f"SC.employeeRealYtd({json.dumps(p)}, 2026)")
+    assert r["months"] == 2                                                                 # deux mois de salaire : les coûts récurrents ne sont pas comptés pour le pécule ni la prime
+    assert r["real"] == 3750 + 2500 + 3750 + 3750 + 100 * 2                                 # toutes les fiches (patronal estimé à 25 % sauf si connu)
+    c = run(f"SC.employeeCosts({json.dumps(p)}, {{annual_factor: 13.92, days_per_year: 220}})")
+    assert c["brut"] == 3000                                                                # le brut de référence vient du dernier salaire, pas de la prime
+    m = run(f"SC.payrollByMonth([{{kind:'salarie', patronal_pct:25, payslips:{json.dumps(p['payslips'])}}}])")
+    assert m["2026-12"] == 3750 + 3750 and m["2026-05"] == 3750 + 2500                      # le contrôle comptable additionne les fiches du mois

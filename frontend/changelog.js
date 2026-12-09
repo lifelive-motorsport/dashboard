@@ -1,5 +1,9 @@
 // Journal des nouveautés affiché sur la page d'accueil (les plus récentes en premier). À compléter à chaque ajout important de section ou de fonctionnalité.
 const CHANGELOG = [
+  {date: 'Décembre 2026', title: 'Pécule de vacances et prime de fin d’année', tag: 'Gérer', items: [
+    'Coûts du personnel › Données source : on peut ajouter, pour un même mois, une fiche de pécule de vacances et une fiche de prime de fin d’année en plus du salaire (avec leur PDF).',
+    'Elles comptent dans le coût réel et dans le contrôle comptable, mais ne faussent plus le brut de référence ni les coûts annualisés.',
+  ]},
   {date: 'Décembre 2026', title: 'Récapitulatif des contrôles Odoo : abonnés, jour et heure', tag: 'Gérer', items: [
     'L’e-mail hebdomadaire devient une synthèse : anomalies ouvertes, évolution sur 7 jours et taux de correction par catégorie (avec la semaine précédente), chaque catégorie renvoie vers Logbook.',
     'Le Super User choisit les abonnés, le jour et l’heure d’envoi (jeudi 08 h par défaut) dans Administrer › Équipage.',

@@ -859,3 +859,17 @@ def test_fresh_login_requires_recent_google_auth(monkeypatch):
         assert e.status_code == 401
     claims["auth_time"] = time.time() - 20
     assert auth.verify_google("Bearer x", fresh=True) == base["email"]
+
+
+def test_staff_payslip_kinds_one_per_type_and_month():
+    from app import staff
+    base = {"id": "p1", "name": "Test", "kind": "salarie"}
+    ok = staff.Person.model_validate({**base, "payslips": [{"month": "2026-12", "brut": 1}, {"month": "2026-12", "kind": "bonus", "brut": 2}, {"month": "2026-12", "kind": "vacation", "brut": 3}]})
+    assert [s.kind for s in ok.payslips] == ["regular", "bonus", "vacation"]
+    import pytest
+    with pytest.raises(ValueError):
+        staff.Person.model_validate({**base, "payslips": [{"month": "2026-12", "kind": "bonus"}, {"month": "2026-12", "kind": "bonus"}]})
+    assert staff.Files.key("p1", "2026-12") == "payslips/p1/2026-12.pdf"                  # les fichiers existants gardent leur nom
+    assert staff.Files.key("p1", "2026-12", "bonus") == "payslips/p1/2026-12-bonus.pdf"
+    merged, _ = staff.merge_import({"params": {}, "people": [{**base, "payslips": [{"month": "2026-12", "brut": 1}]}]}, {"params": {}, "people": [{**base, "payslips": [{"month": "2026-12", "kind": "bonus", "brut": 2}]}]})
+    assert sorted((s["month"], s["kind"]) for s in merged["people"][0]["payslips"]) == [("2026-12", "bonus"), ("2026-12", "regular")]

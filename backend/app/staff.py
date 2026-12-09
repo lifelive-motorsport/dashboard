@@ -33,8 +33,12 @@ class FileMeta(BaseModel):
     uploaded_at: str
 
 
+SLIP_KINDS = ("regular", "vacation", "bonus")                          # salaire du mois, pécule de vacances, prime de fin d'année (fiches supplémentaires du même mois)
+
+
 class Payslip(BaseModel):
     month: str
+    kind: Literal["regular", "vacation", "bonus"] = "regular"
     brut: float = Field(default=0.0, ge=0, le=1e7)
     patronal: float | None = Field(default=None, ge=0, le=1e7)          # cotisations patronales réelles du mois, si connues
     net: float | None = Field(default=None, ge=0, le=1e7)
@@ -154,9 +158,9 @@ class Person(BaseModel):
                 raise ValueError(f"répartition invalide : {k}")
         if sum(self.common_split.values()) > 100.0001:
             raise ValueError("la répartition dépasse 100 %")
-        months = [p.month for p in self.payslips]
-        if len(set(months)) != len(months):
-            raise ValueError("deux fiches pour le même mois")
+        keys = [(p.month, p.kind) for p in self.payslips]
+        if len(set(keys)) != len(keys):
+            raise ValueError("deux fiches du même type pour le même mois")
         return self
 
 
@@ -228,20 +232,20 @@ class Files:
         return self._bucket is not None or settings.PROVIDER == "demo"
 
     @staticmethod
-    def key(person: str, month: str) -> str:
-        if not SAFE_ID.match(person) or not MONTH.match(month):
-            raise ValueError("identifiant ou mois invalide")
-        return f"payslips/{person}/{month}.pdf"
+    def key(person: str, month: str, kind: str = "regular") -> str:
+        if not SAFE_ID.match(person) or not MONTH.match(month) or kind not in SLIP_KINDS:
+            raise ValueError("identifiant, mois ou type invalide")
+        return f"payslips/{person}/{month}.pdf" if kind == "regular" else f"payslips/{person}/{month}-{kind}.pdf"      # les fichiers existants (salaire) gardent leur nom
 
-    def put(self, person: str, month: str, content: bytes) -> None:
-        k = self.key(person, month)
+    def put(self, person: str, month: str, content: bytes, kind: str = "regular") -> None:
+        k = self.key(person, month, kind)
         if self._bucket is not None:
             self._bucket.blob(k).upload_from_string(content, content_type="application/pdf")
         else:
             self._mem[k] = content
 
-    def get(self, person: str, month: str) -> bytes | None:
-        k = self.key(person, month)
+    def get(self, person: str, month: str, kind: str = "regular") -> bytes | None:
+        k = self.key(person, month, kind)
         if self._bucket is not None:
             b = self._bucket.blob(k)
             return b.download_as_bytes() if b.exists() else None
@@ -282,8 +286,8 @@ def merge_import(current: dict, imported: dict) -> tuple[dict, dict]:
             cur["people"].append(p)
             added.append(p["id"])
             continue
-        slips = {s["month"]: s for s in by_id[p["id"]]["payslips"]}
-        slips.update({s["month"]: s for s in p["payslips"]})
-        by_id[p["id"]]["payslips"] = [slips[m] for m in sorted(slips)]
+        slips = {(s["month"], s.get("kind", "regular")): s for s in by_id[p["id"]]["payslips"]}
+        slips.update({(s["month"], s.get("kind", "regular")): s for s in p["payslips"]})
+        by_id[p["id"]]["payslips"] = [slips[k] for k in sorted(slips)]
         merged.append(p["id"])
     return StaffDoc.model_validate(cur).model_dump(), {"added": added, "merged": merged}

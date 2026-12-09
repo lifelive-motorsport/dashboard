@@ -689,7 +689,7 @@ def put_staff(body: staff.SaveBody, user: str = Depends(reference)):
 
 
 @app.put("/api/staff/payslip")
-async def put_payslip(request: Request, person: str, month: str, _user: str = Depends(reference)):
+async def put_payslip(request: Request, person: str, month: str, kind: str = "regular", _user: str = Depends(reference)):
     if not staff.files().enabled:
         raise HTTPException(503, "Dépôt de fiches de paie non configuré (variable STAFF_BUCKET)")
     content = await request.body()
@@ -698,9 +698,9 @@ async def put_payslip(request: Request, person: str, month: str, _user: str = De
     if not content.startswith(b"%PDF"):
         raise HTTPException(415, "Seuls les fichiers PDF sont acceptés")
     try:
-        staff.files().put(person, month, content)
+        staff.files().put(person, month, content, kind)
     except ValueError:
-        raise HTTPException(422, "Personne ou mois invalide")
+        raise HTTPException(422, "Personne, mois ou type invalide")
     return {"size": len(content), "uploaded_at": datetime.now(timezone.utc).isoformat()}
 
 
@@ -725,11 +725,11 @@ async def import_staff(request: Request, user: str = Depends(reference)):
         raise HTTPException(422, "Archive invalide : staff.json introuvable ou illisible")
     pdfs = {}
     for i in infos:
-        m = re.fullmatch(r"payslips/([A-Za-z0-9_-]{1,40})/(\d{4}-(?:0[1-9]|1[0-2]))\.pdf", i.filename)
+        m = re.fullmatch(r"payslips/([A-Za-z0-9_-]{1,40})/(\d{4}-(?:0[1-9]|1[0-2]))(?:-(vacation|bonus))?\.pdf", i.filename)
         if m and i.file_size <= 8 * 1024 * 1024:
             content = z.read(i)
             if content.startswith(b"%PDF"):
-                pdfs[(m.group(1), m.group(2))] = content
+                pdfs[(m.group(1), m.group(2), m.group(3) or "regular")] = content
     try:
         cur = staff.store().get()
         data, report = staff.merge_import(cur["data"], imported)
@@ -737,8 +737,8 @@ async def import_staff(request: Request, user: str = Depends(reference)):
         raise HTTPException(422, f"Import refusé : {str(e)[:300]}")
     stored = 0
     if staff.files().enabled:
-        for (pid, month), content in pdfs.items():
-            staff.files().put(pid, month, content)
+        for (pid, month, kind), content in pdfs.items():
+            staff.files().put(pid, month, content, kind)
             stored += 1
     else:                                                    # sans stockage de PDF, on n'annonce pas de fichier fantôme
         for p in data["people"]:
@@ -751,14 +751,14 @@ async def import_staff(request: Request, user: str = Depends(reference)):
 
 
 @app.get("/api/staff/payslip")
-def get_payslip(person: str, month: str, _user: str = Depends(admin)):
+def get_payslip(person: str, month: str, kind: str = "regular", _user: str = Depends(admin)):
     try:
-        content = staff.files().get(person, month)
+        content = staff.files().get(person, month, kind)
     except ValueError:
-        raise HTTPException(422, "Personne ou mois invalide")
+        raise HTTPException(422, "Personne, mois ou type invalide")
     if content is None:
         raise HTTPException(404, "Fiche introuvable")
-    return RawResponse(content, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="fiche-{month}.pdf"', "Cache-Control": "no-store"})
+    return RawResponse(content, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="fiche-{month}{"" if kind == "regular" else "-" + kind}.pdf"', "Cache-Control": "no-store"})
 
 
 @app.get("/api/staff/accounting")

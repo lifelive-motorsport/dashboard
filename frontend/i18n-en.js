@@ -1296,7 +1296,10 @@ Object.assign(EN, {
   "Champ « code PIF » introuvable dans Odoo : les classements par code PIF sont vides. Indiquez son nom technique avec la variable STOCK_PIF_FIELD.": "“PIF code” field not found in Odoo: the rankings by PIF code are empty. Give its technical name with the STOCK_PIF_FIELD variable.",
   "des références à code PIF par valeur de stock": "of PIF-coded products by stock value",
 });
-Object.assign(EN, {"Brut de référence = dernier mois saisi (ou le brut de référence ci-dessus). Cotisations patronales : celles de la fiche si renseignées, sinon estimées au taux ci-dessus.": "Reference gross = last month entered (or the reference gross above). Employer contributions: those on the payslip if provided, otherwise estimated at the rate above."});
+Object.assign(EN, {
+  "Une fiche par type et par mois : salaire, pécule de vacances, prime de fin d’année. Le pécule et la prime comptent dans le coût réel et dans le contrôle comptable, mais pas dans le brut de référence ni dans les coûts récurrents. Brut de référence = dernier salaire saisi (ou le brut de référence ci-dessus). Cotisations patronales : celles de la fiche si renseignées, sinon estimées au taux ci-dessus.": "One payslip per type and per month: salary, holiday pay, year-end bonus. Holiday pay and bonus count in the actual cost and in the accounting check, but not in the reference gross or the recurring costs. Reference gross = last salary entered (or the reference gross above). Employer contributions: those on the payslip if provided, otherwise estimated at the rate above.",
+  "Salaire": "Salary", "Pécule de vacances": "Holiday pay", "Prime de fin d’année": "Year-end bonus",
+  "+ Ajouter cette fiche": "+ Add this payslip"});
 
 // Planifier › Ressources
 Object.assign(EN, {

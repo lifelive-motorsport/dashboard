@@ -2,8 +2,10 @@
 // Coût société annualisé d'un salarié = (brut mensuel + cotisations patronales) × facteur d'annualisation (13,92 : 12 mois + 13e mois + double pécule)
 //   + autres coûts société récurrents × 12 (+ cotisations sociales d'un gérant payées via la comptabilité, `socialMonthly`) + coûts « hors salaire » (véhicule, carte essence, téléphone…) × 12.
 const SC = (() => {
-  const sortedSlips = p => (p.payslips || []).slice().sort((a, b) => (a.month < b.month ? -1 : 1));
-  const lastSlip = p => { const s = sortedSlips(p); return s.length ? s[s.length - 1] : null; };
+  // Types de fiche : salaire du mois (`regular`, par défaut), pécule de vacances (`vacation`), prime de fin d'année (`bonus`) ; plusieurs fiches possibles dans un même mois (une par type).
+  const KIND_ORDER = {regular: 0, vacation: 1, bonus: 2}, kindOf = s => s.kind || 'regular';
+  const sortedSlips = p => (p.payslips || []).slice().sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : (KIND_ORDER[kindOf(a)] || 0) - (KIND_ORDER[kindOf(b)] || 0)));
+  const lastSlip = p => { const s = sortedSlips(p).filter(x => kindOf(x) === 'regular'); return s.length ? s[s.length - 1] : null; };      // le brut de référence vient du dernier SALAIRE : un pécule ou une prime ne le gonfle pas
   const extrasMonthly = p => (p.extras || []).reduce((t, e) => t + (+e.monthly || 0), 0);
   const slipPatronal = (p, s) => (s.patronal != null ? +s.patronal : (+s.brut || 0) * (+p.patronal_pct || 0) / 100);
 
@@ -27,7 +29,7 @@ const SC = (() => {
   // + autres coûts récurrents et hors salaire pour chaque mois ayant une fiche + cotisations sociales déjà payées (gérant, `socialYtd`). Aucune projection.
   function employeeRealYtd(p, year, socialYtd = 0) {
     const slips = (p.payslips || []).filter(s => String(s.month).startsWith(String(year)));
-    const pay = slips.reduce((t, s) => t + (+s.brut || 0) + slipPatronal(p, s), 0), months = slips.length;
+    const pay = slips.reduce((t, s) => t + (+s.brut || 0) + slipPatronal(p, s), 0), months = new Set(slips.filter(s => kindOf(s) === 'regular').map(s => s.month)).size;      // les coûts récurrents se comptent par mois de salaire, pas par fiche
     return {real: pay + ((+p.monthly_other || 0) + extrasMonthly(p)) * months + (+socialYtd || 0), months};
   }
 
@@ -54,6 +56,6 @@ const SC = (() => {
     return m;
   }
 
-  return {employeeCosts, employeeRealYtd, independentCosts, allocate, payrollByMonth, lastSlip, sortedSlips, extrasMonthly};
+  return {kindOf, employeeCosts, employeeRealYtd, independentCosts, allocate, payrollByMonth, lastSlip, sortedSlips, extrasMonthly};
 })();
 if (typeof module !== 'undefined') module.exports = SC;

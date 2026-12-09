@@ -1,5 +1,8 @@
 // Journal des nouveautés affiché sur la page d'accueil (les plus récentes en premier). À compléter à chaque ajout important de section ou de fonctionnalité.
 const CHANGELOG = [
+  {date: 'Décembre 2026', title: 'Dates d’entrée et de sortie des collaborateurs', tag: 'Gérer', items: [
+    'Coûts du personnel › Données source : la fiche de chaque personne a maintenant une date d’entrée et une date de sortie, qui servent à exclure le mois incomplet de la moyenne de référence ; une note rappelle que les coûts journalier et mensuel sont des taux et que le coût réel d’une personne sortie est la somme de ses fiches.',
+  ]},
   {date: 'Décembre 2026', title: 'Fiche de paie déposée sur une ligne : montants lus', tag: 'Gérer', items: [
     'Le PDF de paie déposé sur la ligne d’une fiche est maintenant lu : brut, cotisations patronales et net remplissent la fiche si elle est vide ; une fiche déjà remplie n’est jamais écrasée.',
   ]},

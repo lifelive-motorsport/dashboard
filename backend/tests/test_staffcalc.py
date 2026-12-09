@@ -89,3 +89,18 @@ def test_vacation_pay_and_bonus_count_in_real_cost_but_not_in_reference_or_month
     assert c["brut"] == 3000                                                                # le brut de référence vient du dernier salaire, pas de la prime
     m = run(f"SC.payrollByMonth([{{kind:'salarie', patronal_pct:25, payslips:{json.dumps(p['payslips'])}}}])")
     assert m["2026-12"] == 3750 + 3750 and m["2026-05"] == 3750 + 2500                      # le contrôle comptable additionne les fiches du mois
+
+
+def test_reference_average_excludes_the_incomplete_entry_and_exit_months():
+    cp = {"annual_factor": 13.92, "days_per_year": 220}
+    base = {"patronal_pct": 25, "monthly_other": 0, "fte": 100, "hours_week": 38, "extras": [],
+            "payslips": [{"month": "2026-03", "brut": 1000, "patronal": 300}, {"month": "2026-04", "brut": 3000, "patronal": 900}, {"month": "2026-05", "brut": 3200, "patronal": 1000}]}
+    r = run(f"SC.employeeCosts({json.dumps({**base, 'start': '2026-03-09'})}, {json.dumps(cp)}, 0, 2026)")
+    assert r["brut"] == 3100 and r["patronal"] == 950 and r["ref"]["excluded"] == ["2026-03"]          # entrée le 9 mars : mars (incomplet) exclu
+    r = run(f"SC.employeeCosts({json.dumps({**base, 'start': '2026-03-01'})}, {json.dumps(cp)}, 0, 2026)")
+    assert abs(r["brut"] - (1000 + 3000 + 3200) / 3) < 1e-9 and r["ref"]["excluded"] == []                 # entrée le 1er : mois complet, compté
+    r = run(f"SC.employeeCosts({json.dumps({**base, 'start': '2026-01-01', 'end': '2026-05-15'})}, {json.dumps(cp)}, 0, 2026)")
+    assert r["ref"]["excluded"] == ["2026-05"] and r["brut"] == 2000                                    # sortie le 15 mai : mai exclu
+    one = {**base, "payslips": [{"month": "2026-03", "brut": 1000, "patronal": 300}], "start": "2026-03-09"}
+    r = run(f"SC.employeeCosts({json.dumps(one)}, {json.dumps(cp)}, 0, 2026)")
+    assert r["brut"] == 1000 and r["ref"]["excluded"] == []                                             # rien d'autre : on garde la seule fiche

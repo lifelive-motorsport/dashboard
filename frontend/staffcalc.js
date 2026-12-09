@@ -21,9 +21,15 @@ const SC = (() => {
   // en début d'année, tant qu'aucune fiche de l'année n'existe : la dernière fiche de salaire. Jamais de saisie à la main (sauf brut provisoire d'un nouvel engagé sans aucune fiche).
   function refInfo(p, year) {
     const regs = sortedSlips(p).filter(s => kindOf(s) === 'regular'), yr = String(year == null ? new Date().getFullYear() : year);
-    const inYear = regs.filter(s => String(s.month).startsWith(yr)), slips = inYear.length ? inYear : (regs.length ? [regs[regs.length - 1]] : []);
+    const inYear = regs.filter(s => String(s.month).startsWith(yr)), pool = inYear.length ? inYear : (regs.length ? [regs[regs.length - 1]] : []);
+    // Mois d'entrée et de sortie INCOMPLETS (entrée après le 1er, sortie avant le dernier jour du mois) : exclus de la moyenne, sauf s'il n'y a rien d'autre.
+    const monthOf = d => String(d).slice(0, 7), dayOf = d => +String(d).slice(8, 10), lastDay = d => new Date(+String(d).slice(0, 4), +String(d).slice(5, 7), 0).getDate();
+    const partial = new Set();
+    if (p.start && dayOf(p.start) > 1) partial.add(monthOf(p.start));
+    if (p.end && dayOf(p.end) < lastDay(p.end)) partial.add(monthOf(p.end));
+    const full = pool.filter(s => !partial.has(s.month)), slips = full.length ? full : pool, excluded = full.length ? pool.filter(s => partial.has(s.month)).map(s => s.month) : [];
     const avg = f => slips.reduce((t, s) => t + f(s), 0) / slips.length;
-    return {slips, n: slips.length, from: slips.length ? slips[0].month : null, to: slips.length ? slips[slips.length - 1].month : null, estimated: slips.filter(s => s.patronal == null).length,
+    return {slips, excluded, n: slips.length, from: slips.length ? slips[0].month : null, to: slips.length ? slips[slips.length - 1].month : null, estimated: slips.filter(s => s.patronal == null).length,
       brut: slips.length ? avg(s => +s.brut || 0) : null, patronal: slips.length ? avg(s => slipPatronal(p, s)) : null};
   }
 
